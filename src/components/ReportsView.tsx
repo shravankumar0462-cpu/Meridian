@@ -338,7 +338,7 @@ export function ReportsView({
           <div className="rounded-xl border border-[#DCE2DC] bg-[#F7F6F1] p-3">
             <div className="text-[11px] text-[#68736F]">Milestones</div>
             <div className="mt-1 text-base font-mono font-semibold text-[#24786A] tabular-nums">
-              {snapshot.counts.playbookDone}/18
+              {snapshot.counts.playbookDone}/19
             </div>
           </div>
         </div>

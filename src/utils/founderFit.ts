@@ -6,6 +6,7 @@ import {
   type EvidenceStrength,
   type ResearchOpportunityRecord,
 } from './researchLibrary';
+import { emitLocalSyncNeeded } from './cloudSync';
 
 export type FounderSkill =
   | 'engineering'
@@ -609,6 +610,7 @@ export function saveFounderFitProfile(profile: FounderFitProfile): void {
   try {
     if (typeof window === 'undefined') return;
     window.localStorage.setItem(FOUNDER_FIT_PROFILE_KEY, JSON.stringify(profile));
+    emitLocalSyncNeeded();
   } catch {
     // Ignore storage quota errors
   }

@@ -1,4 +1,5 @@
 import { ALL_VENTURES } from '../data/ventures';
+import { emitLocalSyncNeeded } from './cloudSync';
 import {
   buildResearchOpportunityRecords,
   type ResearchOpportunityRecord,
@@ -802,6 +803,7 @@ export function saveValidationWorkspacesSafe(
       return { ok: false, savedAtIso, error: 'Browser storage unavailable.' };
     }
     window.localStorage.setItem(VALIDATION_WORKSPACES_STORAGE_KEY, JSON.stringify(workspaces));
+    emitLocalSyncNeeded();
     return { ok: true, savedAtIso };
   } catch (err) {
     return {

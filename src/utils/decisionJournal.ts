@@ -1,3 +1,5 @@
+import { emitLocalSyncNeeded } from './cloudSync';
+
 export type DecisionOutcomeType =
   | 'pending'
   | 'go'
@@ -362,6 +364,7 @@ export function saveJournalEntriesSafe(
       return { ok: false, savedAtIso, error: 'Browser storage unavailable.' };
     }
     window.localStorage.setItem(DECISION_JOURNAL_STORAGE_KEY, JSON.stringify(entries));
+    emitLocalSyncNeeded();
     return { ok: true, savedAtIso };
   } catch (err) {
     return {

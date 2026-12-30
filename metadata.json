@@ -1,6 +1,6 @@
 {
   "name": "Meridian",
-  "description": "An all-in-one frontier venture operating system uniting a growing library of Y Combinator startup tracks, live Arena bidding, community discussions, weekly drops, and startup execution playbooks.",
+  "description": "Meridian helps founders make better business decisions by connecting research, evidence and execution. Find and organise promising opportunities, test whether an opportunity is real, and preserve what you learned and decided next.",
   "requestFramePermissions": ["microphone"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

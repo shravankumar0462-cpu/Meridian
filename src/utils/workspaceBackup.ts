@@ -577,7 +577,7 @@ export function buildUnifiedWorkspaceMarkdown(
     `- **Total claims & notes:** ${counts.claims} (${counts.assumptions} still unverified/disputed)`,
     `- **Experiments:** ${counts.experiments}`,
     `- **Decisions:** ${counts.decisions}`,
-    `- **Playbook milestones complete:** ${counts.playbookDone}/18`,
+    `- **Playbook milestones complete:** ${counts.playbookDone}/19`,
     '',
     '---',
     '',

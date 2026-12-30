@@ -159,6 +159,9 @@
         "stealsWon": { "type": "integer" },
         "ideasSubmitted": { "type": "integer" },
         "weeklyPoints": { "type": "integer" },
+        "streakDays": { "type": "integer" },
+        "longestStreak": { "type": "integer" },
+        "lastCheckInDay": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "displayName", "handle", "studio", "tierLabel", "credits", "tracksHeld", "portfolioValue", "stealsWon", "ideasSubmitted", "weeklyPoints", "updatedAt"]
@@ -170,7 +173,7 @@
       "properties": {
         "actorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "actorName": { "type": "string", "minLength": 1, "maxLength": 80 },
-        "verb": { "type": "string", "enum": ["bid on", "stole", "shielded", "submitted", "upvoted"] },
+        "verb": { "type": "string", "enum": ["bid on", "stole", "shielded", "submitted", "upvoted", "checked in", "posted"] },
         "target": { "type": "string", "minLength": 1, "maxLength": 200 },
         "amountFc": { "type": "integer" },
         "createdAt": { "type": "string", "format": "date-time" }
@@ -258,6 +261,67 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["teamId", "authorId", "authorName", "title", "body", "category", "createdAt", "updatedAt"]
+    },
+    "SubscriptionEntitlement": {
+      "title": "SubscriptionEntitlement",
+      "description": "Read-only server-verified subscription entitlement mirror under users/{userId}/entitlement/current. Clients may never write this document.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "effectiveTier": { "type": "string", "enum": ["free", "starter", "growth", "enterprise"] },
+        "status": { "type": "string", "enum": ["free", "trialing", "active", "past_due", "canceled", "expired", "refunded", "unpaid"] },
+        "cancelAtPeriodEnd": { "type": "boolean" },
+        "currentPeriodEnd": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "effectiveTier", "status", "cancelAtPeriodEnd", "updatedAt"]
+    },
+    "WorkspaceSyncBucket": {
+      "title": "WorkspaceSyncBucket",
+      "description": "Cross-device cloud snapshot bucket for user-owned validation workspaces, experiments, decisions, founder fit profile, research reviews/bookmarks, and corrections stored as native Firestore maps.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "schemaVersion": { "type": "integer" },
+        "updatedAtIso": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "itemCount": { "type": "integer" },
+        "payload": { "type": "object", "description": "Native structured map of synced records for this bucket (bounded <= 100 top-level keys)." },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "schemaVersion", "updatedAtIso", "itemCount", "payload", "updatedAt"]
+    },
+    "CommunityPost": {
+      "title": "CommunityPost",
+      "description": "Public zero-PII founder community post stored under communityPosts/{postId}.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "authorHandle": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "tierLabel": { "type": "string", "enum": ["Free Preview", "Starter", "Growth", "Enterprise"] },
+        "category": { "type": "string", "enum": ["win", "feedback", "teammate", "launch"] },
+        "title": { "type": "string", "minLength": 4, "maxLength": 120 },
+        "body": { "type": "string", "minLength": 12, "maxLength": 1000 },
+        "trackCode": { "type": "string", "maxLength": 12 },
+        "linkUrl": { "type": "string", "maxLength": 300 },
+        "likesCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "authorHandle", "tierLabel", "category", "title", "body", "likesCount", "createdAt", "updatedAt"]
+    },
+    "CommunityReply": {
+      "title": "CommunityReply",
+      "description": "Public reply attached to a community post under communityPosts/{postId}/replies/{replyId}.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "authorHandle": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "authorHandle", "body", "createdAt"]
     }
   },
   "firestore": {
@@ -291,11 +355,19 @@
     },
     "/users/{userId}/settings/{docId}": {
       "schema": { "$ref": "#/entities/WorkspaceSettings" },
-      "description": "User-owned organization and SaaS plan settings document."
+      "description": "User-owned organization settings document (planTier is locked against client self-upgrades)."
+    },
+    "/users/{userId}/entitlement/{docId}": {
+      "schema": { "$ref": "#/entities/SubscriptionEntitlement" },
+      "description": "Read-only server-verified subscription entitlement mirror (no client writes allowed)."
     },
     "/users/{userId}/dropAlerts/{dropId}": {
       "schema": { "$ref": "#/entities/DropAlert" },
       "description": "Private PII-isolated weekly drop alert preferences."
+    },
+    "/users/{userId}/workspaceSync/{bucketId}": {
+      "schema": { "$ref": "#/entities/WorkspaceSyncBucket" },
+      "description": "Private cross-device cloud sync buckets owned strictly by the verified user."
     },
     "/arenaLots/{lotId}": {
       "schema": { "$ref": "#/entities/ArenaLot" },
@@ -332,6 +404,18 @@
     "/teams/{teamId}/notes/{noteId}": {
       "schema": { "$ref": "#/entities/TeamReviewNote" },
       "description": "Member-isolated team review and evidence notes."
+    },
+    "/communityPosts/{postId}": {
+      "schema": { "$ref": "#/entities/CommunityPost" },
+      "description": "Public zero-PII founder community hub posts."
+    },
+    "/communityPosts/{postId}/likes/{voterId}": {
+      "schema": { "$ref": "#/entities/VoteMarker" },
+      "description": "Atomic per-user like record for a community post."
+    },
+    "/communityPosts/{postId}/replies/{replyId}": {
+      "schema": { "$ref": "#/entities/CommunityReply" },
+      "description": "Public replies attached to a community post."
     }
   }
 }

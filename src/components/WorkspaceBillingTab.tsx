@@ -35,6 +35,7 @@ import type {
 
 interface Props {
   settings: StoredWorkspaceSettings;
+  verifiedTier?: 'free' | PlanTierId;
   userEmail?: string | null;
   deals: StoredDeal[];
   formsCount: number;
@@ -48,6 +49,7 @@ interface Props {
 
 export function WorkspaceBillingTab({
   settings,
+  verifiedTier = 'free',
   userEmail,
   deals,
   formsCount,
@@ -67,11 +69,11 @@ export function WorkspaceBillingTab({
     setOrders(loadBillingOrders());
   }, [settings]);
 
-  const isFree = settings.planTier === 'free';
+  const isFree = verifiedTier === 'free';
   const plan =
     isFree
       ? SAAS_PLANS[0]
-      : SAAS_PLANS.find((p) => p.id === settings.planTier) ?? SAAS_PLANS[0];
+      : SAAS_PLANS.find((p) => p.id === verifiedTier) ?? SAAS_PLANS[0];
   const caps = PLAN_CAPS[plan.id];
   const currentQuote = computeCheckoutQuote({
     planId: plan.id,
@@ -151,10 +153,10 @@ export function WorkspaceBillingTab({
             <div className="flex items-start justify-between gap-3">
               <div>
                 <div className="text-xs font-medium text-[#24786A] capitalize">
-                  {isFree ? 'Free preview · Billing not connected' : `Saved plan blueprint · ${settings.billingCycle} (No charge)`}
+                  {isFree ? 'Server-verified · Free Preview' : `Server-verified · ${settings.billingCycle}`}
                 </div>
                 <h2 className="text-2xl font-semibold text-[#172321] mt-0.5">
-                  {isFree ? 'Free Tier' : `Meridian ${plan.name}`}
+                  {isFree ? 'Free Preview' : `Meridian ${plan.name}`}
                 </h2>
               </div>
               <div className="text-right font-mono tabular-nums">
@@ -213,8 +215,8 @@ export function WorkspaceBillingTab({
               <Download className="w-3.5 h-3.5" />
               Download Current Quote (HTML)
             </button>
-            <p className="text-[11px] text-[#68736F]">
-              No live payment processor is connected. Ready for the owner to wire Stripe via <span className="font-mono">STRIPE_SECRET_KEY</span>.
+            <p className="text-[11px] text-[#68736F] leading-relaxed">
+              Paid tiers unlock only after verified payment webhook confirmation — never from a frontend quote or return URL. Monthly renews every 30 days, annual every 12 months; cancel anytime (access through period end), 14-day first-charge refund window, 3-day failed-payment grace period.
             </p>
           </div>
         </div>

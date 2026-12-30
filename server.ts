@@ -22,6 +22,16 @@ import {
   verifyFirebaseIdToken,
   type VerifiedFirebaseToken,
 } from './src/utils/firebaseToken.ts';
+import crypto from 'node:crypto';
+import {
+  BILLING_POLICIES,
+  parseWebhookEventPayload,
+  signEntitlementSnapshot,
+  validateCommercialEligibilityAck,
+  verifyWebhookSignature,
+  type PriceMapping,
+} from './src/utils/billing.ts';
+import { BillingStore } from './src/server/billingStore.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -46,7 +56,39 @@ function loadFirebaseProjectId(): string {
 
 const FIREBASE_PROJECT_ID = loadFirebaseProjectId();
 
-type AuthedRequest = express.Request & { authUser?: VerifiedFirebaseToken };
+type AuthedRequest = express.Request & { authUser?: VerifiedFirebaseToken; rawBody?: Buffer };
+
+const ENTITLEMENT_SIGNING_SECRET =
+  typeof process.env.ENTITLEMENT_SIGNING_SECRET === 'string' &&
+  process.env.ENTITLEMENT_SIGNING_SECRET.trim().length >= 16
+    ? process.env.ENTITLEMENT_SIGNING_SECRET.trim()
+    : crypto.randomBytes(32).toString('hex');
+
+const STRIPE_SECRET_KEY = (process.env.STRIPE_SECRET_KEY ?? '').trim();
+const STRIPE_WEBHOOK_SECRET = (process.env.STRIPE_WEBHOOK_SECRET ?? '').trim();
+
+function buildServerPriceMap(): Record<string, PriceMapping> {
+  const map: Record<string, PriceMapping> = {};
+  const entries: Array<[string | undefined, PriceMapping]> = [
+    [process.env.STRIPE_PRICE_STARTER_MONTHLY, { tier: 'starter', billingCycle: 'monthly' }],
+    [process.env.STRIPE_PRICE_STARTER_ANNUAL, { tier: 'starter', billingCycle: 'annual' }],
+    [process.env.STRIPE_PRICE_GROWTH_MONTHLY, { tier: 'growth', billingCycle: 'monthly' }],
+    [process.env.STRIPE_PRICE_GROWTH_ANNUAL, { tier: 'growth', billingCycle: 'annual' }],
+  ];
+  for (const [priceId, mapping] of entries) {
+    if (typeof priceId === 'string' && priceId.trim()) {
+      map[priceId.trim()] = mapping;
+    }
+  }
+  return map;
+}
+
+const SERVER_PRICE_MAP = buildServerPriceMap();
+const billingStore = new BillingStore(undefined, ENTITLEMENT_SIGNING_SECRET);
+
+function isLiveStripeConfigured(): boolean {
+  return Boolean(STRIPE_SECRET_KEY && STRIPE_WEBHOOK_SECRET && Object.keys(SERVER_PRICE_MAP).length > 0);
+}
 
 const ai = new GoogleGenAI({
   apiKey: process.env.GEMINI_API_KEY,
@@ -56,7 +98,17 @@ const ai = new GoogleGenAI({
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', true);
-app.use(express.json({ limit: '1mb' }));
+app.use(
+  express.json({
+    limit: '1mb',
+    verify: (req, _res, buf) => {
+      const url = (req as express.Request).originalUrl || '';
+      if (url.startsWith('/api/billing/webhook')) {
+        (req as AuthedRequest).rawBody = Buffer.from(buf);
+      }
+    },
+  })
+);
 
 // Handle malformed JSON payloads cleanly without leaking stack traces
 app.use((err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
@@ -229,6 +281,7 @@ app.use('/api/search', enforceSameOrigin, attachOptionalAuth, enforceAiRateLimit
 
 app.get('/api/auth/session', enforceSameOrigin, requireAuth, (req, res) => {
   const user = (req as AuthedRequest).authUser!;
+  const entitlement = billingStore.getEntitlement(user.uid);
   return res.json({
     authenticated: true,
     uid: user.uid,
@@ -240,6 +293,242 @@ app.get('/api/auth/session', enforceSameOrigin, requireAuth, (req, res) => {
     expiresAt: user.expiresAt,
     authTime: user.authTime,
     serverTime: Math.floor(Date.now() / 1000),
+    effectiveTier: entitlement.effectiveTier,
+    subscriptionStatus: entitlement.status,
+  });
+});
+
+// =========================================================================
+// Server-Authoritative Billing, Entitlements & Verified Webhooks
+// =========================================================================
+
+app.get('/api/billing/policies', (_req, res) => {
+  return res.json({
+    liveProcessorConfigured: isLiveStripeConfigured(),
+    webhookVerificationConfigured: Boolean(STRIPE_WEBHOOK_SECRET),
+    policies: BILLING_POLICIES,
+  });
+});
+
+app.get('/api/billing/entitlement', enforceSameOrigin, requireAuth, (req, res) => {
+  const user = (req as AuthedRequest).authUser!;
+  const entitlement = billingStore.getEntitlement(user.uid);
+  const signature = signEntitlementSnapshot(entitlement, ENTITLEMENT_SIGNING_SECRET);
+  return res.json({
+    entitlement,
+    signature,
+    liveProcessorConfigured: isLiveStripeConfigured(),
+    webhookVerificationConfigured: Boolean(STRIPE_WEBHOOK_SECRET),
+    auditEvents: billingStore.getUserAuditEvents(user.uid, 12),
+    policies: BILLING_POLICIES,
+  });
+});
+
+app.post('/api/billing/checkout-session', enforceSameOrigin, requireVerifiedAuth, async (req, res) => {
+  const user = (req as AuthedRequest).authUser!;
+  if (!req.body || typeof req.body !== 'object') {
+    return res.status(400).json({ error: 'Invalid request body.' });
+  }
+  const { planId, cycle, seats, eligibilityConfirmed } = req.body as {
+    planId?: unknown;
+    cycle?: unknown;
+    seats?: unknown;
+    eligibilityConfirmed?: unknown;
+  };
+  const validPlan = planId === 'starter' || planId === 'growth' || planId === 'enterprise' ? planId : null;
+  const validCycle = cycle === 'monthly' || cycle === 'annual' ? cycle : null;
+  const seatCount =
+    typeof seats === 'number' && Number.isFinite(seats)
+      ? Math.max(1, Math.min(5000, Math.round(seats)))
+      : 1;
+
+  if (!validPlan || !validCycle) {
+    return res.status(400).json({ error: 'Select a valid plan (starter, growth, or enterprise) and billing cycle.' });
+  }
+
+  const eligibilityCheck = validateCommercialEligibilityAck(eligibilityConfirmed);
+  if (!eligibilityCheck.ok) {
+    return res.status(400).json({
+      unlocked: false,
+      error: eligibilityCheck.error,
+    });
+  }
+
+  // Always fail closed if live Stripe keys / server price IDs are not configured
+  if (!isLiveStripeConfigured() || validPlan === 'enterprise') {
+    const entitlement = billingStore.getEntitlement(user.uid);
+    return res.status(200).json({
+      unlocked: false,
+      liveProcessorConfigured: isLiveStripeConfigured(),
+      status: 'pending_payment_verification',
+      message:
+        validPlan === 'enterprise'
+          ? 'Enterprise plans use a reviewed annual agreement. No features were unlocked automatically.'
+          : 'Live payment processing is not connected in this environment. No card was charged and your account remains on its server-verified tier.',
+      entitlement,
+    });
+  }
+
+  // Resolve price strictly on the server (never trust client price/amount)
+  const matchedPrice = Object.entries(SERVER_PRICE_MAP).find(
+    ([, m]) => m.tier === validPlan && m.billingCycle === validCycle
+  );
+  if (!matchedPrice) {
+    return res.status(503).json({
+      unlocked: false,
+      error: 'No server-side price is configured for that plan and billing cycle.',
+    });
+  }
+  const [priceId] = matchedPrice;
+  const appUrl = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
+  const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin.replace(/\/+$/, '') : '';
+  const baseUrl = appUrl.startsWith('https://') || appUrl.startsWith('http://') ? appUrl : originHeader;
+  if (!baseUrl) {
+    return res.status(500).json({ error: 'Application return URL is not configured.' });
+  }
+
+  try {
+    const form = new URLSearchParams();
+    form.set('mode', 'subscription');
+    form.set('line_items[0][price]', priceId);
+    form.set('line_items[0][quantity]', String(seatCount));
+    form.set('client_reference_id', user.uid);
+    form.set('metadata[firebase_uid]', user.uid);
+    form.set('subscription_data[metadata][firebase_uid]', user.uid);
+    if (user.email) form.set('customer_email', user.email);
+    form.set('success_url', `${baseUrl}/?checkout=success&session_id={CHECKOUT_SESSION_ID}`);
+    form.set('cancel_url', `${baseUrl}/?checkout=canceled`);
+
+    const stripeResp = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${STRIPE_SECRET_KEY}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: form.toString(),
+    });
+    const sessionData = (await stripeResp.json()) as { id?: string; url?: string; error?: { message?: string } };
+    if (!stripeResp.ok || !sessionData.url) {
+      return res.status(502).json({
+        unlocked: false,
+        error: sessionData.error?.message || 'Unable to start payment checkout session.',
+      });
+    }
+    return res.json({
+      unlocked: false,
+      liveProcessorConfigured: true,
+      sessionId: sessionData.id,
+      checkoutUrl: sessionData.url,
+      status: 'redirect_required',
+      message: 'Complete checkout to pay. Access unlocks only after our server verifies the signed payment webhook.',
+    });
+  } catch (err) {
+    console.error('Stripe checkout creation failed:', err instanceof Error ? err.message : err);
+    return res.status(502).json({
+      unlocked: false,
+      error: 'Payment checkout service is temporarily unavailable.',
+    });
+  }
+});
+
+app.post('/api/billing/verify-checkout', enforceSameOrigin, requireVerifiedAuth, (req, res) => {
+  const user = (req as AuthedRequest).authUser!;
+  // Never trust any client-supplied success flag, plan name, or URL query parameter
+  const entitlement = billingStore.getEntitlement(user.uid);
+  const signature = signEntitlementSnapshot(entitlement, ENTITLEMENT_SIGNING_SECRET);
+  return res.json({
+    verified: entitlement.hasActivePaidAccess,
+    entitlement,
+    signature,
+    liveProcessorConfigured: isLiveStripeConfigured(),
+    message: entitlement.hasActivePaidAccess
+      ? `Verified ${entitlement.effectiveTier} subscription confirmed by server.`
+      : 'No verified active payment found on the server yet. Paid access unlocks only after webhook verification.',
+  });
+});
+
+app.post('/api/billing/cancel', enforceSameOrigin, requireVerifiedAuth, async (req, res) => {
+  const user = (req as AuthedRequest).authUser!;
+  const currentRecord = billingStore.getSubscriptionRecord(user.uid);
+
+  // If live Stripe subscription ID exists and key is configured, cancel at period end at the processor first
+  if (STRIPE_SECRET_KEY && currentRecord.providerSubscriptionId) {
+    try {
+      const form = new URLSearchParams();
+      form.set('cancel_at_period_end', 'true');
+      const stripeResp = await fetch(
+        `https://api.stripe.com/v1/subscriptions/${encodeURIComponent(currentRecord.providerSubscriptionId)}`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${STRIPE_SECRET_KEY}`,
+            'Content-Type': 'application/x-www-form-urlencoded',
+          },
+          body: form.toString(),
+        }
+      );
+      if (!stripeResp.ok) {
+        return res.status(502).json({ error: 'Unable to cancel subscription with payment processor right now.' });
+      }
+    } catch (err) {
+      console.error('Stripe cancel failed:', err instanceof Error ? err.message : err);
+      return res.status(502).json({ error: 'Payment processor cancellation request failed.' });
+    }
+  }
+
+  const result = billingStore.cancelAtPeriodEnd(user.uid);
+  const statusCode = result.ok ? 200 : 400;
+  return res.status(statusCode).json({
+    ok: result.ok,
+    message: result.message,
+    entitlement: result.entitlement,
+    signature: signEntitlementSnapshot(result.entitlement, ENTITLEMENT_SIGNING_SECRET),
+    auditEvents: billingStore.getUserAuditEvents(user.uid, 12),
+  });
+});
+
+app.delete('/api/billing/account-data', enforceSameOrigin, requireVerifiedAuth, (req, res) => {
+  const user = (req as AuthedRequest).authUser!;
+  billingStore.deleteUserRecord(user.uid);
+  return res.json({ ok: true });
+});
+
+app.post('/api/billing/webhook', (req, res) => {
+  if (!STRIPE_WEBHOOK_SECRET) {
+    return res.status(503).json({
+      error: 'Webhook signing secret is not configured. Rejecting unsigned webhook delivery.',
+    });
+  }
+
+  const rawBody = (req as AuthedRequest).rawBody;
+  if (!rawBody) {
+    return res.status(400).json({ error: 'Raw webhook body unavailable for signature verification.' });
+  }
+
+  const sigHeader = req.headers['stripe-signature'];
+  const verification = verifyWebhookSignature({
+    rawBody,
+    signatureHeader: typeof sigHeader === 'string' ? sigHeader : undefined,
+    secret: STRIPE_WEBHOOK_SECRET,
+  });
+
+  if (!verification.ok) {
+    billingStore.recordRejectedWebhook('sig_invalid', 'webhook.signature_failed', verification.error);
+    return res.status(401).json({ error: verification.error });
+  }
+
+  const parsed = parseWebhookEventPayload(req.body);
+  if (!parsed.ok) {
+    billingStore.recordRejectedWebhook('payload_invalid', 'webhook.invalid_payload', parsed.error);
+    return res.status(400).json({ error: parsed.error });
+  }
+
+  const result = billingStore.processWebhook(parsed.event, SERVER_PRICE_MAP);
+  return res.status(200).json({
+    received: true,
+    duplicate: result.outcome === 'duplicate',
+    outcome: result.outcome,
+    message: result.message,
   });
 });
 

@@ -19,8 +19,10 @@ import {
 import {
   getFirestore,
   doc,
+  documentId,
   getDoc,
   getDocFromServer,
+  getCountFromServer,
   setDoc,
   addDoc,
   updateDoc,
@@ -31,7 +33,14 @@ import {
   where,
   orderBy,
   limit,
+  startAfter,
+  writeBatch,
   serverTimestamp,
+  type DocumentData,
+  type DocumentReference,
+  type Query,
+  type QueryDocumentSnapshot,
+  type QuerySnapshot,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
@@ -333,6 +342,39 @@ export interface StoredFormItem {
   ventureNumber: number;
 }
 
+export type FirestorePageCursor = QueryDocumentSnapshot<DocumentData>;
+
+export interface FirestorePage<T> {
+  items: T[];
+  nextCursor: FirestorePageCursor | null;
+  hasMore: boolean;
+}
+
+const MAX_BATCH_WRITES = 450;
+
+async function commitDeleteBatches(refs: DocumentReference[]): Promise<number> {
+  let deleted = 0;
+  for (let i = 0; i < refs.length; i += MAX_BATCH_WRITES) {
+    const slice = refs.slice(i, i + MAX_BATCH_WRITES);
+    const batch = writeBatch(db);
+    for (const ref of slice) {
+      batch.delete(ref);
+    }
+    await batch.commit();
+    deleted += slice.length;
+  }
+  return deleted;
+}
+
+function isIndexBuildingError(err: unknown): boolean {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code ?? '')
+      : '';
+  const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+  return code === 'failed-precondition' || msg.includes('requires an index');
+}
+
 export async function fetchUserVentureStates(uid: string): Promise<StoredVentureState[]> {
   const path = `users/${uid}/ventureStates`;
   try {
@@ -391,26 +433,60 @@ export async function saveUserVentureState(
   }
 }
 
-export async function fetchUserDeals(uid: string): Promise<StoredDeal[]> {
+function mapDealDoc(d: QueryDocumentSnapshot<DocumentData>): StoredDeal {
+  const data = d.data();
+  return {
+    id: d.id,
+    company: String(data.company ?? ''),
+    ventureNumber: Number(data.ventureNumber ?? 1),
+    stage: data.stage,
+    valueMillions: Number(data.valueMillions ?? 0),
+    contactName: String(data.contactName ?? ''),
+    notes: String(data.notes ?? ''),
+  };
+}
+
+export async function fetchUserDealsPage(
+  uid: string,
+  pageSize = 50,
+  cursor?: FirestorePageCursor | null
+): Promise<FirestorePage<StoredDeal>> {
   const path = `users/${uid}/deals`;
+  const bounded = Math.max(1, Math.min(99, Math.floor(pageSize)));
+  const constraints = [
+    where('ownerId', '==', uid),
+    orderBy('updatedAt', 'desc'),
+    orderBy(documentId(), 'desc'),
+    ...(cursor ? [startAfter(cursor)] : []),
+    limit(bounded + 1),
+  ];
   try {
-    const q = query(collection(db, path), where('ownerId', '==', uid), limit(50));
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => {
-      const data = d.data();
-      return {
-        id: d.id,
-        company: String(data.company ?? ''),
-        ventureNumber: Number(data.ventureNumber ?? 1),
-        stage: data.stage,
-        valueMillions: Number(data.valueMillions ?? 0),
-        contactName: String(data.contactName ?? ''),
-        notes: String(data.notes ?? ''),
-      };
-    });
+    const snap = await getDocs(query(collection(db, path), ...constraints));
+    const hasMore = snap.docs.length > bounded;
+    const pageDocs = hasMore ? snap.docs.slice(0, bounded) : snap.docs;
+    return {
+      items: pageDocs.map(mapDealDoc),
+      nextCursor: pageDocs.length > 0 ? pageDocs[pageDocs.length - 1] : null,
+      hasMore,
+    };
   } catch (err) {
+    if (!cursor && isIndexBuildingError(err)) {
+      try {
+        const snap = await getDocs(
+          query(collection(db, path), where('ownerId', '==', uid), limit(bounded))
+        );
+        return { items: snap.docs.map(mapDealDoc), nextCursor: null, hasMore: false };
+      } catch (fallbackErr) {
+        handleFirestoreError(fallbackErr, OperationType.LIST, path);
+      }
+    }
     handleFirestoreError(err, OperationType.LIST, path);
   }
+}
+
+export async function fetchUserDeals(uid: string): Promise<StoredDeal[]> {
+  const page = await fetchUserDealsPage(uid, 50);
+  return page.items;
 }
 
 export async function createUserDeal(uid: string, deal: Omit<StoredDeal, 'id'>) {
@@ -475,24 +551,58 @@ export async function deleteUserDeal(uid: string, dealId: string) {
   }
 }
 
-export async function fetchUserDecisions(uid: string): Promise<StoredDecision[]> {
+function mapDecisionDoc(d: QueryDocumentSnapshot<DocumentData>): StoredDecision {
+  const data = d.data();
+  return {
+    id: d.id,
+    title: String(data.title ?? ''),
+    summary: String(data.summary ?? ''),
+    category: data.category,
+    status: data.status,
+  };
+}
+
+export async function fetchUserDecisionsPage(
+  uid: string,
+  pageSize = 50,
+  cursor?: FirestorePageCursor | null
+): Promise<FirestorePage<StoredDecision>> {
   const path = `users/${uid}/decisions`;
+  const bounded = Math.max(1, Math.min(99, Math.floor(pageSize)));
+  const constraints = [
+    where('ownerId', '==', uid),
+    orderBy('updatedAt', 'desc'),
+    orderBy(documentId(), 'desc'),
+    ...(cursor ? [startAfter(cursor)] : []),
+    limit(bounded + 1),
+  ];
   try {
-    const q = query(collection(db, path), where('ownerId', '==', uid), limit(50));
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => {
-      const data = d.data();
-      return {
-        id: d.id,
-        title: String(data.title ?? ''),
-        summary: String(data.summary ?? ''),
-        category: data.category,
-        status: data.status,
-      };
-    });
+    const snap = await getDocs(query(collection(db, path), ...constraints));
+    const hasMore = snap.docs.length > bounded;
+    const pageDocs = hasMore ? snap.docs.slice(0, bounded) : snap.docs;
+    return {
+      items: pageDocs.map(mapDecisionDoc),
+      nextCursor: pageDocs.length > 0 ? pageDocs[pageDocs.length - 1] : null,
+      hasMore,
+    };
   } catch (err) {
+    if (!cursor && isIndexBuildingError(err)) {
+      try {
+        const snap = await getDocs(
+          query(collection(db, path), where('ownerId', '==', uid), limit(bounded))
+        );
+        return { items: snap.docs.map(mapDecisionDoc), nextCursor: null, hasMore: false };
+      } catch (fallbackErr) {
+        handleFirestoreError(fallbackErr, OperationType.LIST, path);
+      }
+    }
     handleFirestoreError(err, OperationType.LIST, path);
   }
+}
+
+export async function fetchUserDecisions(uid: string): Promise<StoredDecision[]> {
+  const page = await fetchUserDecisionsPage(uid, 50);
+  return page.items;
 }
 
 export async function createUserDecision(uid: string, decision: Omit<StoredDecision, 'id'>) {
@@ -538,22 +648,56 @@ export async function deleteUserDecision(uid: string, decisionId: string) {
   }
 }
 
+function mapFormDoc(d: QueryDocumentSnapshot<DocumentData>): StoredFormItem {
+  const data = d.data();
+  return {
+    id: d.id,
+    formId: String(data.formId ?? ''),
+    title: String(data.title ?? ''),
+    responderUri: String(data.responderUri ?? ''),
+    ventureNumber: Number(data.ventureNumber ?? 1),
+  };
+}
+
+export async function countUserForms(uid: string): Promise<number> {
+  const path = `users/${uid}/formsRegistry`;
+  try {
+    const q = query(collection(db, path), where('ownerId', '==', uid), limit(100));
+    const snap = await getCountFromServer(q);
+    return snap.data().count;
+  } catch {
+    try {
+      const fallback = await fetchFormsRegistry(uid);
+      return fallback.length;
+    } catch {
+      return 0;
+    }
+  }
+}
+
 export async function fetchFormsRegistry(uid: string): Promise<StoredFormItem[]> {
   const path = `users/${uid}/formsRegistry`;
   try {
-    const q = query(collection(db, path), where('ownerId', '==', uid), limit(50));
+    const q = query(
+      collection(db, path),
+      where('ownerId', '==', uid),
+      orderBy('createdAt', 'desc'),
+      orderBy(documentId(), 'desc'),
+      limit(50)
+    );
     const snap = await getDocs(q);
-    return snap.docs.map((d) => {
-      const data = d.data();
-      return {
-        id: d.id,
-        formId: String(data.formId ?? ''),
-        title: String(data.title ?? ''),
-        responderUri: String(data.responderUri ?? ''),
-        ventureNumber: Number(data.ventureNumber ?? 1),
-      };
-    });
+    return snap.docs.map(mapFormDoc);
   } catch (err) {
+    if (isIndexBuildingError(err)) {
+      try {
+        const snap = await getDocs(
+          query(collection(db, path), where('ownerId', '==', uid), limit(50))
+        );
+        return snap.docs.map(mapFormDoc);
+      } catch (fallbackErr) {
+        handleFirestoreError(fallbackErr, OperationType.LIST, path);
+      }
+    }
     handleFirestoreError(err, OperationType.LIST, path);
   }
 }
@@ -614,25 +758,43 @@ export interface StoredWorkspaceSettings {
   focusDivision: string;
 }
 
+function mapAutomationDoc(d: QueryDocumentSnapshot<DocumentData>): StoredAutomation {
+  const data = d.data();
+  return {
+    id: d.id,
+    name: String(data.name ?? ''),
+    triggerType: data.triggerType,
+    actionPrompt: String(data.actionPrompt ?? ''),
+    ventureNumber: Number(data.ventureNumber ?? 1),
+    enabled: Boolean(data.enabled),
+    runCount: Number(data.runCount ?? 0),
+    lastOutput: typeof data.lastOutput === 'string' ? data.lastOutput : undefined,
+  };
+}
+
 export async function fetchUserAutomations(uid: string): Promise<StoredAutomation[]> {
   const path = `users/${uid}/automations`;
   try {
-    const q = query(collection(db, path), where('ownerId', '==', uid), limit(50));
+    const q = query(
+      collection(db, path),
+      where('ownerId', '==', uid),
+      orderBy('updatedAt', 'desc'),
+      orderBy(documentId(), 'desc'),
+      limit(50)
+    );
     const snap = await getDocs(q);
-    return snap.docs.map((d) => {
-      const data = d.data();
-      return {
-        id: d.id,
-        name: String(data.name ?? ''),
-        triggerType: data.triggerType,
-        actionPrompt: String(data.actionPrompt ?? ''),
-        ventureNumber: Number(data.ventureNumber ?? 1),
-        enabled: Boolean(data.enabled),
-        runCount: Number(data.runCount ?? 0),
-        lastOutput: typeof data.lastOutput === 'string' ? data.lastOutput : undefined,
-      };
-    });
+    return snap.docs.map(mapAutomationDoc);
   } catch (err) {
+    if (isIndexBuildingError(err)) {
+      try {
+        const snap = await getDocs(
+          query(collection(db, path), where('ownerId', '==', uid), limit(50))
+        );
+        return snap.docs.map(mapAutomationDoc);
+      } catch (fallbackErr) {
+        handleFirestoreError(fallbackErr, OperationType.LIST, path);
+      }
+    }
     handleFirestoreError(err, OperationType.LIST, path);
   }
 }
@@ -699,51 +861,64 @@ export async function deleteUserAutomation(uid: string, id: string) {
   }
 }
 
-export async function fetchUserActivity(uid: string): Promise<StoredActivityEvent[]> {
+function mapActivityDoc(d: QueryDocumentSnapshot<DocumentData>): StoredActivityEvent {
+  const data = d.data();
+  const ts = data.createdAt;
+  const createdAtMs =
+    ts && typeof ts.toMillis === 'function' ? ts.toMillis() : 0;
+  return {
+    id: d.id,
+    action: String(data.action ?? ''),
+    detail: String(data.detail ?? ''),
+    area: data.area,
+    createdAtMs,
+  };
+}
+
+export async function fetchUserActivityPage(
+  uid: string,
+  pageSize = 25,
+  cursor?: FirestorePageCursor | null
+): Promise<FirestorePage<StoredActivityEvent>> {
   const path = `users/${uid}/activity`;
+  const bounded = Math.max(1, Math.min(99, Math.floor(pageSize)));
+  const constraints = [
+    where('ownerId', '==', uid),
+    orderBy('createdAt', 'desc'),
+    orderBy(documentId(), 'desc'),
+    ...(cursor ? [startAfter(cursor)] : []),
+    limit(bounded + 1),
+  ];
   try {
-    const q = query(
-      collection(db, path),
-      where('ownerId', '==', uid),
-      orderBy('createdAt', 'desc'),
-      limit(40)
-    );
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => {
-      const data = d.data();
-      const ts = data.createdAt;
-      const createdAtMs =
-        ts && typeof ts.toMillis === 'function' ? ts.toMillis() : Date.now();
-      return {
-        id: d.id,
-        action: String(data.action ?? ''),
-        detail: String(data.detail ?? ''),
-        area: data.area,
-        createdAtMs,
-      };
-    });
-  } catch {
-    // Fallback without composite index requirement if index is still building
-    try {
-      const fallbackQ = query(collection(db, path), where('ownerId', '==', uid), limit(40));
-      const snap = await getDocs(fallbackQ);
-      return snap.docs
-        .map((d) => {
-          const data = d.data();
-          const ts = data.createdAt;
-          return {
-            id: d.id,
-            action: String(data.action ?? ''),
-            detail: String(data.detail ?? ''),
-            area: data.area,
-            createdAtMs: ts && typeof ts.toMillis === 'function' ? ts.toMillis() : 0,
-          };
-        })
-        .sort((a, b) => b.createdAtMs - a.createdAtMs);
-    } catch (err) {
-      handleFirestoreError(err, OperationType.LIST, path);
+    const snap = await getDocs(query(collection(db, path), ...constraints));
+    const hasMore = snap.docs.length > bounded;
+    const pageDocs = hasMore ? snap.docs.slice(0, bounded) : snap.docs;
+    return {
+      items: pageDocs.map(mapActivityDoc),
+      nextCursor: pageDocs.length > 0 ? pageDocs[pageDocs.length - 1] : null,
+      hasMore,
+    };
+  } catch (err) {
+    if (!cursor && isIndexBuildingError(err)) {
+      try {
+        const fallbackQ = query(collection(db, path), where('ownerId', '==', uid), limit(bounded));
+        const snap = await getDocs(fallbackQ);
+        return {
+          items: snap.docs.map(mapActivityDoc).sort((a, b) => b.createdAtMs - a.createdAtMs),
+          nextCursor: null,
+          hasMore: false,
+        };
+      } catch (fallbackErr) {
+        handleFirestoreError(fallbackErr, OperationType.LIST, path);
+      }
     }
+    handleFirestoreError(err, OperationType.LIST, path);
   }
+}
+
+export async function fetchUserActivity(uid: string): Promise<StoredActivityEvent[]> {
+  const page = await fetchUserActivityPage(uid, 25);
+  return page.items;
 }
 
 export async function logUserActivity(
@@ -844,6 +1019,7 @@ const USER_OWNED_COLLECTIONS = [
   'automations',
   'activity',
   'dropAlerts',
+  'workspaceSync',
 ] as const;
 
 export interface CloudUserArchive {
@@ -908,13 +1084,29 @@ export async function exportAllUserCloudData(uid: string): Promise<CloudUserArch
 
     for (const colName of USER_OWNED_COLLECTIONS) {
       const path = `users/${uid}/${colName}`;
+      const batchSize = colName === 'workspaceSync' ? 10 : 100;
+      const allDocs: Array<{ id: string; data: Record<string, unknown> }> = [];
+      let lastDoc: QueryDocumentSnapshot<DocumentData> | null = null;
       try {
-        const q = query(collection(db, path), where('ownerId', '==', uid), limit(200));
-        const snap = await getDocs(q);
-        archive.collections[colName] = snap.docs.map((d) => ({
-          id: d.id,
-          data: serializeFirestoreValue(d.data()) as Record<string, unknown>,
-        }));
+        while (true) {
+          const q: Query<DocumentData> = query(
+            collection(db, path),
+            where('ownerId', '==', uid),
+            orderBy(documentId()),
+            ...(lastDoc ? [startAfter(lastDoc)] : []),
+            limit(batchSize)
+          );
+          const snap: QuerySnapshot<DocumentData> = await getDocs(q);
+          for (const d of snap.docs) {
+            allDocs.push({
+              id: d.id,
+              data: serializeFirestoreValue(d.data()) as Record<string, unknown>,
+            });
+          }
+          if (snap.docs.length < batchSize) break;
+          lastDoc = snap.docs[snap.docs.length - 1];
+        }
+        archive.collections[colName] = allDocs;
       } catch (err) {
         handleFirestoreError(err, OperationType.LIST, path);
       }
@@ -950,37 +1142,63 @@ export async function deleteAllUserDataAndAccount(uid: string): Promise<AccountD
   if (current.emailVerified) {
     for (const colName of USER_OWNED_COLLECTIONS) {
       const path = `users/${uid}/${colName}`;
+      const batchSize = colName === 'workspaceSync' ? 10 : 100;
       try {
-        const q = query(collection(db, path), where('ownerId', '==', uid), limit(200));
-        const snap = await getDocs(q);
-        for (const d of snap.docs) {
-          try {
-            await deleteDoc(doc(db, 'users', uid, colName, d.id));
-            deletedCloudDocs += 1;
-          } catch (delErr) {
-            handleFirestoreError(delErr, OperationType.DELETE, `${path}/${d.id}`);
-          }
+        while (true) {
+          const q = query(
+            collection(db, path),
+            where('ownerId', '==', uid),
+            orderBy(documentId()),
+            limit(batchSize)
+          );
+          const snap = await getDocs(q);
+          if (snap.empty) break;
+          const refs = snap.docs.map((d) => doc(db, 'users', uid, colName, d.id));
+          deletedCloudDocs += await commitDeleteBatches(refs);
+          if (snap.docs.length < batchSize) break;
         }
-      } catch (listErr) {
-        handleFirestoreError(listErr, OperationType.LIST, path);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.DELETE, path);
       }
     }
 
-    // Delete singletons (allowed for verified owner by updated firestore.rules)
+    // Batch-delete singletons (allowed for verified owner by firestore.rules)
+    const singletonRefs: DocumentReference[] = [];
     for (const [colName, docId] of [
       ['settings', 'org'],
       ['profile', 'info'],
     ] as const) {
       const path = `users/${uid}/${colName}/${docId}`;
       try {
-        const snap = await getDoc(doc(db, 'users', uid, colName, docId));
+        const ref = doc(db, 'users', uid, colName, docId);
+        const snap = await getDoc(ref);
         if (snap.exists()) {
-          await deleteDoc(doc(db, 'users', uid, colName, docId));
-          deletedCloudDocs += 1;
+          singletonRefs.push(ref);
         }
       } catch (err) {
-        handleFirestoreError(err, OperationType.DELETE, path);
+        handleFirestoreError(err, OperationType.GET, path);
       }
+    }
+    if (singletonRefs.length > 0) {
+      try {
+        deletedCloudDocs += await commitDeleteBatches(singletonRefs);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.DELETE, `users/${uid}/settings+profile`);
+      }
+    }
+  }
+
+  if (current.emailVerified) {
+    try {
+      const headers = await getAuthHeaders();
+      if (headers.Authorization) {
+        await fetch('/api/billing/account-data', {
+          method: 'DELETE',
+          headers,
+        });
+      }
+    } catch {
+      // Non-fatal: continue deleting local data and auth account
     }
   }
 

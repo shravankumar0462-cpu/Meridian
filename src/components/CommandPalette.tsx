@@ -82,7 +82,7 @@ export function CommandPalette({
       {
         id: 'nav-experiments',
         label: 'Experiments',
-        subtitle: '18 validation milestones and repeatable workflow rules',
+        subtitle: '19 validation milestones and repeatable workflow rules',
         group: 'Pages',
         icon: 'nav',
         onSelect: () => onNavigate('experiments'),

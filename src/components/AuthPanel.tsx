@@ -180,9 +180,9 @@ export function AuthPanel({
         </label>
 
         {mode !== 'reset' && (
-          <label className="block text-xs font-medium text-[#364440]">
-            <span className="flex items-center justify-between">
-              <span>Password</span>
+          <div className="block text-xs font-medium text-[#364440]">
+            <div className="flex items-center justify-between">
+              <label htmlFor="auth-password">Password</label>
               {mode === 'signin' && (
                 <button
                   type="button"
@@ -192,10 +192,11 @@ export function AuthPanel({
                   Forgot password?
                 </button>
               )}
-            </span>
+            </div>
             <div className="relative mt-1">
               <Lock className="w-3.5 h-3.5 text-[#68736F] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
+                id="auth-password"
                 type={showPassword ? 'text' : 'password'}
                 autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
                 value={password}
@@ -212,7 +213,7 @@ export function AuthPanel({
                 {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
               </button>
             </div>
-          </label>
+          </div>
         )}
 
         {mode === 'register' && (
@@ -235,7 +236,7 @@ export function AuthPanel({
               type="checkbox"
               checked={rememberMe}
               onChange={(e) => setRememberMe(e.target.checked)}
-              className="rounded border-[#C6CFC7] text-[#24786A] focus:ring-[#24786A]"
+              className="rounded border-[#C6CFC7] accent-[#24786A] text-[#24786A] focus:ring-[#24786A]"
             />
             <span>Keep me signed in on this device</span>
           </label>
@@ -279,12 +280,13 @@ export function AuthPanel({
           <GoogleSignInButton
             onClick={() => void onGoogleSignIn(rememberMe)}
             disabled={isGoogleLoading || submitting}
+            className="w-full justify-center"
           />
         </div>
       )}
 
       <p className="text-[11px] text-[#68736F] leading-relaxed">
-        Private workspace records stay isolated to your verified account. Unchecking &ldquo;Keep me signed in&rdquo; clears your session when this browser tab closes.
+        Private workspace records stay isolated to your verified account. Unchecking &ldquo;Keep me signed in&rdquo; clears your session when this browser tab closes. For accounts involving payment processing, contracts, customer money, business registration, or commercial ownership, involve a parent or guardian and follow each provider&rsquo;s age and identity requirements.
       </p>
     </div>
   );

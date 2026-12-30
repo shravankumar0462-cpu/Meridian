@@ -1,5 +1,7 @@
 import { escapeCsvCell } from './saas';
 
+import { emitLocalSyncNeeded } from './cloudSync';
+
 export type TrackedExperimentStatus =
   | 'not-started'
   | 'planned'
@@ -351,6 +353,7 @@ export function saveTrackedExperimentsSafe(
       return { ok: false, savedAtIso, error: 'Browser storage unavailable.' };
     }
     window.localStorage.setItem(EXPERIMENT_TRACKER_STORAGE_KEY, JSON.stringify(items));
+    emitLocalSyncNeeded();
     return { ok: true, savedAtIso };
   } catch (err) {
     return {

@@ -209,7 +209,7 @@ export function buildStandalonePreviewHtml(
 <div class="wrap">
   <header>
     <div>
-      <div class="muted"><span class="accent">Meridian</span> · Frontier Venture Operating System</div>
+      <div class="muted"><span class="accent">Meridian</span> · Research, Evidence &amp; Execution</div>
       <h1>Startup Library Portfolio Snapshot</h1>
     </div>
     <div class="muted">Exported ${new Date().toISOString().slice(0, 10)}</div>

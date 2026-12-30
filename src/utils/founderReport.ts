@@ -7,6 +7,7 @@ import {
   type TeamProfile,
 } from './entitlements';
 import { STARTUP_PLAYBOOK_STAGES, computePlaybookProgress } from './playbook';
+import { emitLocalSyncNeeded } from './cloudSync';
 
 export const PLAYBOOK_STORAGE_KEY = 'meridian_playbook_done_v1';
 export const LAST_MATCH_STORAGE_KEY = 'meridian_last_match_v1';
@@ -40,6 +41,7 @@ export function saveLastMatchInput(input: SavedMatchInput): void {
       LAST_MATCH_STORAGE_KEY,
       JSON.stringify({ ...input, updatedAtIso: new Date().toISOString() })
     );
+    emitLocalSyncNeeded();
   } catch {
     // Ignore storage quota errors
   }

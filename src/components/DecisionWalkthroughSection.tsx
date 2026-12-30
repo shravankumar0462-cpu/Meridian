@@ -214,7 +214,7 @@ export function DecisionWalkthroughSection() {
               <div
                 role="group"
                 aria-label="Filter evidence by label"
-                className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#F2F3ED] self-start max-w-full overflow-x-auto"
+                className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[#F2F3ED] self-start max-w-full"
               >
                 {FILTER_OPTIONS.map((opt) => {
                   const active = evidenceFilter === opt.id;

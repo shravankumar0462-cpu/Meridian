@@ -116,6 +116,7 @@ export const STARTUP_PLAYBOOK_STAGES: PlaybookStage[] = [
       { id: 'c-1', label: 'Add 15 qualified leads into your Workspace CRM pipeline' },
       { id: 'c-2', label: 'Send a clear paid pilot offer with explicit onboarding scope' },
       { id: 'c-3', label: 'Do hands-on onboarding for your first 3–10 paying teams' },
+      { id: 'c-4', label: 'Confirm age, identity, and parent or guardian oversight before payments, contracts, customer money, or business registration' },
     ],
     actionLabel: 'Open CRM Pipeline',
     actionTarget: 'workspace',
@@ -188,8 +189,8 @@ export const AUTOMATION_BLUEPRINTS: Array<{
     id: 'auto-compliance',
     name: 'Risk & Security Gate Audit',
     triggerLabel: 'Before pilot launch',
-    outputLabel: 'Checklist covering privacy, billing & controls',
-    description: 'Flags data-handling, regulatory, and security prerequisites before onboarding paid customers.',
+    outputLabel: 'Checklist covering privacy, billing, eligibility & controls',
+    description: 'Flags data-handling, age/identity eligibility (including parent or guardian oversight where required), regulatory, and security prerequisites before onboarding paid customers.',
     tierLabel: 'Growth',
   },
 ];

@@ -162,7 +162,7 @@ function SourceMetaBar({
   return (
     <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-2 border-t border-[#EAECE5]">
       <div className={`${onChangeKind ? 'sm:col-span-4' : 'sm:col-span-6'} space-y-1`}>
-        <div className="flex items-center justify-between gap-2 text-[10px] font-medium text-[#68736F]">
+        <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#68736F]">
           <span>Source / URL / interview ref</span>
           {missingSource && <span className="text-[#8A562B]">Missing source</span>}
           {urlCheck.warning && <span className="text-red-700">Unsafe URL blocked</span>}
@@ -180,6 +180,7 @@ function SourceMetaBar({
         </div>
         <input
           type="text"
+          aria-label="Source, URL, or interview reference"
           value={source}
           onChange={(e) => onChangeSource(e.target.value)}
           placeholder="e.g. GAO-24-123, https://..., or Call #4 notes"
@@ -190,7 +191,7 @@ function SourceMetaBar({
       </div>
 
       <div className="sm:col-span-3 space-y-1">
-        <div className="flex items-center justify-between gap-1 text-[10px] font-medium text-[#68736F]">
+        <div className="flex items-center justify-between gap-1 text-[11px] font-medium text-[#68736F]">
           <span>Published / checked</span>
           <span className={freshnessTone}>
             {freshness.state === 'stale'
@@ -204,6 +205,7 @@ function SourceMetaBar({
         </div>
         <input
           type="date"
+          aria-label="Published or checked date"
           value={date}
           onChange={(e) => onChangeDate(e.target.value)}
           className={`w-full h-8 px-2 rounded-md border text-xs font-mono bg-white text-[#172321] focus:outline-none focus:ring-2 focus:ring-[#24786A]/30 ${
@@ -1028,6 +1030,7 @@ export function ValidationWorkspaceView({
                   <label className="block text-xs font-medium text-[#364440]">Core problem statement</label>
                   <textarea
                     rows={3}
+                    aria-label="Core problem statement"
                     value={currentWorkspace.problemCustomer.problemStatement}
                     onChange={(e) =>
                       updateWorkspace((ws) => ({
@@ -1043,6 +1046,7 @@ export function ValidationWorkspaceView({
                   <label className="block text-xs font-medium text-[#364440]">Target customer</label>
                   <textarea
                     rows={2}
+                    aria-label="Target customer"
                     value={currentWorkspace.problemCustomer.targetCustomer}
                     onChange={(e) =>
                       updateWorkspace((ws) => ({
@@ -1058,6 +1062,7 @@ export function ValidationWorkspaceView({
                   <label className="block text-xs font-medium text-[#364440]">Buyer / budget owner</label>
                   <textarea
                     rows={2}
+                    aria-label="Buyer or budget owner"
                     value={currentWorkspace.problemCustomer.buyerRole}
                     onChange={(e) =>
                       updateWorkspace((ws) => ({
@@ -1073,6 +1078,7 @@ export function ValidationWorkspaceView({
                   <label className="block text-xs font-medium text-[#364440]">Trigger moment</label>
                   <textarea
                     rows={2}
+                    aria-label="Trigger moment"
                     value={currentWorkspace.problemCustomer.triggerMoment}
                     onChange={(e) =>
                       updateWorkspace((ws) => ({
@@ -1088,6 +1094,7 @@ export function ValidationWorkspaceView({
                   <label className="block text-xs font-medium text-[#364440]">Current workaround</label>
                   <textarea
                     rows={2}
+                    aria-label="Current workaround"
                     value={currentWorkspace.problemCustomer.currentWorkaround}
                     onChange={(e) =>
                       updateWorkspace((ws) => ({
@@ -1141,6 +1148,7 @@ export function ValidationWorkspaceView({
                     <div className="flex items-start gap-2">
                       <textarea
                         rows={2}
+                        aria-label="Cited problem or customer claim"
                         value={claim.text}
                         onChange={(e) =>
                           updateWorkspace((ws) => ({

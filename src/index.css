@@ -54,6 +54,12 @@ body {
   transition: background-color 180ms ease, color 180ms ease;
 }
 
+/* Clear keyboard focus rings without adding clutter on mouse click */
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 /* Editorial serif headings: DM Serif Display only ships at weight 400;
    avoid synthetic browser faux-bolding on display text, and keep compact
    UI card headers (text-xs / text-sm / text-base) in crisp Inter. */

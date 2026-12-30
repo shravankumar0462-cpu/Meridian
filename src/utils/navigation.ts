@@ -51,7 +51,7 @@ export const PRIMARY_NAV_ITEMS: readonly PrimaryNavItem[] = [
   {
     id: 'experiments',
     label: 'Experiments',
-    description: '18 validation milestones and repeatable workflow rules',
+    description: '19 validation milestones and repeatable workflow rules',
   },
   {
     id: 'decisions',

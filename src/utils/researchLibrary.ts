@@ -1,4 +1,5 @@
 import { ALL_VENTURES, type DivisionId, type VentureIdea } from '../data/ventures';
+import { emitLocalSyncNeeded } from './cloudSync';
 
 export type CustomerType = 'Enterprise' | 'SMB' | 'Developers' | 'Public sector' | 'Consumers';
 
@@ -117,6 +118,7 @@ export function saveResearchCorrection(
   try {
     if (typeof window !== 'undefined') {
       window.localStorage.setItem(RESEARCH_CORRECTIONS_STORAGE_KEY, JSON.stringify(next));
+      emitLocalSyncNeeded();
     }
   } catch {
     // Ignore storage errors
@@ -130,6 +132,7 @@ export function removeResearchCorrection(id: number): Record<number, ResearchCor
   try {
     if (typeof window !== 'undefined') {
       window.localStorage.setItem(RESEARCH_CORRECTIONS_STORAGE_KEY, JSON.stringify(next));
+      emitLocalSyncNeeded();
     }
   } catch {
     // Ignore storage errors
@@ -501,6 +504,7 @@ export function saveReviewedDateOverride(id: number, dateIso?: string): Record<n
   try {
     if (typeof window !== 'undefined') {
       window.localStorage.setItem(RESEARCH_REVIEWS_STORAGE_KEY, JSON.stringify(next));
+      emitLocalSyncNeeded();
     }
   } catch {
     // Ignore storage errors

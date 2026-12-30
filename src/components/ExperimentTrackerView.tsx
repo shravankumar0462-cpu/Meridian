@@ -319,6 +319,7 @@ export function ExperimentTrackerView() {
             <Search className="w-3.5 h-3.5 text-[#9CA3AF] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
+              aria-label="Search experiments"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search experiments, ideas, or observations..."

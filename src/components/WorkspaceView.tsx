@@ -33,6 +33,7 @@ import {
 } from '../utils/entitlements';
 import { AuthPanel } from './AuthPanel';
 import { AccountProtectionPanel } from './AccountProtectionPanel';
+import { BillingEntitlementPanel } from './BillingEntitlementPanel';
 import { AutomationsTab, ActivityTab, OrgSettingsTab } from './WorkspaceAdminTabs';
 import { WorkspaceBillingTab } from './WorkspaceBillingTab';
 import { PageSkeleton } from './PageSkeleton';
@@ -58,11 +59,12 @@ import {
   toggleUserAutomation,
   recordAutomationExecution,
   deleteUserAutomation,
-  fetchUserActivity,
+  fetchUserActivityPage,
   logUserActivity,
   deleteUserActivityEvent,
   fetchWorkspaceSettings,
   saveWorkspaceSettings,
+  type FirestorePageCursor,
   type StoredDeal,
   type StoredDecision,
   type StoredFormItem,
@@ -194,10 +196,13 @@ export function WorkspaceView({
   const [formsRegistry, setFormsRegistry] = useState<StoredFormItem[]>([]);
   const [automations, setAutomations] = useState<StoredAutomation[]>([]);
   const [activityEvents, setActivityEvents] = useState<StoredActivityEvent[]>([]);
+  const [activityCursor, setActivityCursor] = useState<FirestorePageCursor | null>(null);
+  const [hasMoreActivity, setHasMoreActivity] = useState(false);
+  const [loadingMoreActivity, setLoadingMoreActivity] = useState(false);
   const [orgSettings, setOrgSettings] = useState<StoredWorkspaceSettings>(DEFAULT_SETTINGS);
   const [settingsExisted, setSettingsExisted] = useState(false);
-  const effectiveTier: SubscriptionTier =
-    tier !== 'free' ? tier : orgSettings.planTier;
+  // Strict server-verified tier — never trust client-writable orgSettings.planTier to unlock access
+  const effectiveTier: SubscriptionTier = tier;
   const hasWorkspaceAccess = hasTierAccess(effectiveTier, 'starter');
 
   const [newFormTitle, setNewFormTitle] = useState('');
@@ -252,19 +257,21 @@ export function WorkspaceView({
     setLoading(true);
     setError(null);
     try {
-      const [dList, decList, fList, aList, actList, cfg] = await Promise.all([
+      const [dList, decList, fList, aList, actPage, cfg] = await Promise.all([
         fetchUserDeals(user.uid),
         fetchUserDecisions(user.uid),
         fetchFormsRegistry(user.uid),
         fetchUserAutomations(user.uid),
-        fetchUserActivity(user.uid),
+        fetchUserActivityPage(user.uid, 25),
         fetchWorkspaceSettings(user.uid),
       ]);
       setDeals(dList);
       setDecisions(decList);
       setFormsRegistry(fList);
       setAutomations(aList);
-      setActivityEvents(actList);
+      setActivityEvents(actPage.items);
+      setActivityCursor(actPage.nextCursor);
+      setHasMoreActivity(actPage.hasMore);
       if (cfg) {
         setOrgSettings(preselectedPlan ? { ...cfg, planTier: preselectedPlan } : cfg);
         setSettingsExisted(true);
@@ -281,6 +288,24 @@ export function WorkspaceView({
     }
   }, [user, preselectedPlan]);
 
+  const handleLoadMoreActivity = useCallback(async () => {
+    if (!user || !user.emailVerified || !activityCursor || loadingMoreActivity) return;
+    setLoadingMoreActivity(true);
+    try {
+      const nextPage = await fetchUserActivityPage(user.uid, 25, activityCursor);
+      setActivityEvents((prev) => {
+        const seen = new Set(prev.map((e) => e.id));
+        return [...prev, ...nextPage.items.filter((e) => !seen.has(e.id))];
+      });
+      setActivityCursor(nextPage.nextCursor);
+      setHasMoreActivity(nextPage.hasMore);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load older activity.');
+    } finally {
+      setLoadingMoreActivity(false);
+    }
+  }, [user, activityCursor, loadingMoreActivity]);
+
   useEffect(() => {
     if (user) {
       void loadWorkspaceData();
@@ -290,6 +315,8 @@ export function WorkspaceView({
       setFormsRegistry([]);
       setAutomations([]);
       setActivityEvents([]);
+      setActivityCursor(null);
+      setHasMoreActivity(false);
       setFormDetail(null);
     }
   }, [user, settingsVersion, loadWorkspaceData]);
@@ -1016,7 +1043,7 @@ export function WorkspaceView({
         </div>
       )}
 
-      {!hasWorkspaceAccess && section !== 'billing' && (
+      {!hasWorkspaceAccess && section !== 'billing' && section !== 'settings' && (
         <div className="rounded-2xl border border-[#DCE2DC] bg-[#F2F3ED] p-8 sm:p-12 text-center space-y-6">
           <div className="inline-flex items-center gap-1.5 text-xs font-mono text-[#24786A]">
             <Lock className="w-3.5 h-3.5" />
@@ -1498,7 +1525,14 @@ export function WorkspaceView({
                                           detail: `${d.company} → ${nextStage}`,
                                         })
                                       )
-                                      .then(loadWorkspaceData);
+                                      .then(loadWorkspaceData)
+                                      .catch((err) => {
+                                        setError(
+                                          err instanceof Error
+                                            ? err.message
+                                            : 'Could not update deal stage. Please try again.'
+                                        );
+                                      });
                                   }}
                                   className="rounded border border-[#C6CFC7] bg-white px-1.5 py-1 text-[11px] text-[#172321] disabled:opacity-50"
                                 >
@@ -1628,7 +1662,14 @@ export function WorkspaceView({
                                         detail: `${d.company} → ${nextStage}`,
                                       })
                                     )
-                                    .then(loadWorkspaceData);
+                                    .then(loadWorkspaceData)
+                                    .catch((err) => {
+                                      setError(
+                                        err instanceof Error
+                                          ? err.message
+                                          : 'Could not update deal stage. Please try again.'
+                                      );
+                                    });
                                 }}
                                 className="rounded-lg border border-[#C6CFC7] bg-white px-2.5 py-1.5 text-xs text-[#172321] disabled:opacity-60"
                               >
@@ -1766,7 +1807,14 @@ export function WorkspaceView({
                                   detail: dec.title,
                                 })
                               )
-                              .then(loadWorkspaceData);
+                              .then(loadWorkspaceData)
+                              .catch((err) => {
+                                setError(
+                                  err instanceof Error
+                                    ? err.message
+                                    : 'Could not update decision status. Please try again.'
+                                );
+                              });
                           }}
                           className="px-3 py-1.5 rounded-lg border border-[#C6CFC7] bg-white hover:bg-[#EAECE5] text-xs font-medium text-[#172321] whitespace-nowrap"
                         >
@@ -1845,6 +1893,7 @@ export function WorkspaceView({
       {section === 'billing' && (
         <WorkspaceBillingTab
           settings={orgSettings}
+          verifiedTier={tier}
           userEmail={user.email}
           deals={deals}
           formsCount={formsRegistry.length}
@@ -1876,6 +1925,9 @@ export function WorkspaceView({
       {hasWorkspaceAccess && section === 'activity' && (
         <ActivityTab
           events={activityEvents}
+          hasMore={hasMoreActivity}
+          loadingMore={loadingMoreActivity}
+          onLoadMore={() => void handleLoadMoreActivity()}
           onDelete={(ev) =>
             setConfirmState({
               title: 'Remove activity event?',
@@ -1890,18 +1942,23 @@ export function WorkspaceView({
         />
       )}
 
-      {hasWorkspaceAccess && section === 'settings' && (
+      {section === 'settings' && (
         <div className="space-y-6">
+          <BillingEntitlementPanel
+            user={user}
+            onOpenCheckout={() => onOpenCheckout?.('starter', 'annual', 3)}
+          />
           <OrgSettingsTab
             settings={orgSettings}
             onSave={async (next) => {
-              await saveWorkspaceSettings(user.uid, next, settingsExisted);
+              const safeNext = { ...next, planTier: settingsExisted ? orgSettings.planTier : 'free' as const };
+              await saveWorkspaceSettings(user.uid, safeNext, settingsExisted);
               setSettingsExisted(true);
-              setOrgSettings(next);
+              setOrgSettings(safeNext);
               await logUserActivity(user.uid, {
                 area: 'settings',
                 action: 'Updated organization settings',
-                detail: `${next.orgName} (${next.planTier} · ${next.billingCycle}, ${next.seatCount} seats)`,
+                detail: `${safeNext.orgName} (${safeNext.billingCycle}, ${safeNext.seatCount} seats)`,
               });
               await loadWorkspaceData();
             }}

@@ -3,6 +3,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   BookOpen,
   ClipboardCheck,
+  Cloud,
+  CloudOff,
   Compass,
   FileBarChart2,
   FlaskConical,
@@ -10,10 +12,12 @@ import {
   LogOut,
   Menu,
   Moon,
+  RefreshCw,
   Search,
   Settings,
   Sun,
   Target,
+  WifiOff,
   X,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
@@ -125,6 +129,14 @@ import {
   logUserActivity,
   type StoredVentureState,
 } from './lib/firebase';
+import {
+  clearSyncFingerprints,
+  pullAndMergeCloudWorkspace,
+  pushAllCloudBuckets,
+  type CloudSyncState,
+} from './lib/cloudSyncDb';
+import { emitLocalSyncNeeded, SYNC_NEEDED_EVENT } from './utils/cloudSync';
+import { useNetworkStatus } from './hooks/useNetworkStatus';
 import { ALL_VENTURES, VENTURE_BY_NUMBER, type DivisionId, type VentureIdea } from './data/ventures';
 import { buildStandalonePreviewHtml } from './utils/economics';
 import {
@@ -211,17 +223,8 @@ export default function App() {
     cycle: BillingCycle;
     seats: number;
   }>({ plan: 'starter', cycle: 'annual', seats: 3 });
-  const [subscriptionTier, setSubscriptionTier] = useState<SubscriptionTier>(() => {
-    try {
-      const raw = localStorage.getItem(SUBSCRIPTION_TIER_KEY);
-      if (raw === 'starter' || raw === 'growth' || raw === 'enterprise' || raw === 'free') {
-        return raw;
-      }
-    } catch {
-      // Ignore storage error
-    }
-    return 'free';
-  });
+  // Never trust localStorage or URL query flags for paid feature unlocks — resolved strictly server-side
+  const [subscriptionTier, setSubscriptionTier] = useState<SubscriptionTier>('free');
   const [bonusUnlocked, setBonusUnlocked] = useState<number[]>(() => {
     try {
       const raw = localStorage.getItem(BONUS_UNLOCKED_KEY);
@@ -265,6 +268,10 @@ export default function App() {
   const [communityIdeas, setCommunityIdeas] = useState<LiveCommunityIdeaDoc[]>([]);
   const [communityPosts, setCommunityPosts] = useState<CommunityPost[]>([]);
   const [likedPostIds, setLikedPostIds] = useState<string[]>([]);
+  const markerCacheUidRef = useRef<string | null>(null);
+  const checkedArenaVotesRef = useRef<Set<string>>(new Set());
+  const checkedIdeaVotesRef = useRef<Set<string>>(new Set());
+  const checkedPostLikesRef = useRef<Set<string>>(new Set());
   const [paywallFeature, setPaywallFeature] = useState<FeatureKey | null>(null);
   const [paywallVentureNum, setPaywallVentureNum] = useState<number | undefined>(undefined);
   const [referralCopied, setReferralCopied] = useState(false);
@@ -299,14 +306,149 @@ export default function App() {
     }
   });
 
-  // Firebase Auth state
+  // Firebase Auth & cross-device sync state
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [user, setUser] = useState<User | null>(null);
+  const { isOnline } = useNetworkStatus();
+  const [syncState, setSyncState] = useState<CloudSyncState>('idle');
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const syncTimerRef = useRef<number | null>(null);
+  const isOnlineRef = useRef<boolean>(isOnline);
+  useEffect(() => {
+    isOnlineRef.current = isOnline;
+  }, [isOnline]);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [isConnectingForms, setIsConnectingForms] = useState(false);
   const [formsConnected, setFormsConnected] = useState(false);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [authNoticeTone, setAuthNoticeTone] = useState<'error' | 'success'>('error');
+
+  const refreshServerEntitlement = useCallback(async (isCheckoutReturn = false) => {
+    try {
+      const headers = await getAuthHeaders();
+      if (!headers.Authorization) {
+        setSubscriptionTier('free');
+        return;
+      }
+      const endpoint = isCheckoutReturn ? '/api/billing/verify-checkout' : '/api/billing/entitlement';
+      const resp = await fetch(endpoint, {
+        method: isCheckoutReturn ? 'POST' : 'GET',
+        headers: isCheckoutReturn
+          ? { 'Content-Type': 'application/json', ...headers }
+          : headers,
+      });
+      if (!resp.ok) {
+        setSubscriptionTier('free');
+        return;
+      }
+      const payload = (await resp.json()) as {
+        entitlement?: { effectiveTier?: SubscriptionTier; statusMessage?: string; hasActivePaidAccess?: boolean };
+        message?: string;
+      };
+      const verifiedTier = payload.entitlement?.effectiveTier;
+      if (
+        verifiedTier === 'free' ||
+        verifiedTier === 'starter' ||
+        verifiedTier === 'growth' ||
+        verifiedTier === 'enterprise'
+      ) {
+        setSubscriptionTier(verifiedTier);
+      } else {
+        setSubscriptionTier('free');
+      }
+      if (isCheckoutReturn) {
+        setAuthNoticeTone(payload.entitlement?.hasActivePaidAccess ? 'success' : 'error');
+        setAuthNotice(
+          payload.message ||
+            'Checkout return checked with server. Paid features unlock only after verified payment webhook confirmation.'
+        );
+      }
+    } catch {
+      setSubscriptionTier('free');
+    }
+  }, []);
+
+  // Inspect ?checkout=... return parameter strictly without unlocking on the frontend;
+  // hold the flag until auth readiness finishes so returning users actually get verified.
+  const pendingCheckoutReturnRef = useRef(false);
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const checkoutState = params.get('checkout');
+      if (checkoutState) {
+        if (checkoutState === 'success') {
+          pendingCheckoutReturnRef.current = true;
+          setAuthNoticeTone('success');
+          setAuthNotice(
+            'Checking payment confirmation with the server. Features unlock only after verified webhook confirmation.'
+          );
+        } else if (checkoutState === 'canceled') {
+          setAuthNoticeTone('error');
+          setAuthNotice('Checkout was canceled. No charge was made and your plan was not changed.');
+        }
+        params.delete('checkout');
+        params.delete('session_id');
+        params.delete('plan');
+        const nextSearch = params.toString();
+        const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+        window.history.replaceState({}, '', nextUrl);
+      }
+    } catch {
+      // Ignore URL parsing issues
+    }
+    if (pendingCheckoutReturnRef.current && !isCheckingAuth) {
+      pendingCheckoutReturnRef.current = false;
+      if (user) {
+        void refreshServerEntitlement(true);
+      }
+    }
+  }, [isCheckingAuth, user, refreshServerEntitlement]);
+
+  const runCloudPull = useCallback(async (signedInUser: User) => {
+    if (!signedInUser.emailVerified) return;
+    if (!isOnlineRef.current) {
+      setSyncState('offline');
+      setSyncError(null);
+      return;
+    }
+    setSyncState('syncing');
+    setSyncError(null);
+    const result = await pullAndMergeCloudWorkspace(signedInUser.uid);
+    if (result.ok) {
+      if (result.watchlist) {
+        setWatchlist(result.watchlist);
+      }
+      setSyncState('synced');
+      setSyncError(null);
+    } else {
+      const offlineLike = result.error?.toLowerCase().includes('offline');
+      setSyncState(offlineLike ? 'offline' : 'error');
+      setSyncError(result.error ?? 'Could not sync workspace right now. Your local copy is safe.');
+    }
+  }, []);
+
+  const flushCloudPush = useCallback(async (uid: string) => {
+    if (!isOnlineRef.current) {
+      setSyncState('offline');
+      return;
+    }
+    setSyncState('syncing');
+    setSyncError(null);
+    try {
+      const res = await pushAllCloudBuckets(uid);
+      if (res.ok) {
+        setSyncState('synced');
+        setSyncError(null);
+      } else {
+        const offlineLike = res.error?.toLowerCase().includes('offline');
+        setSyncState(offlineLike ? 'offline' : 'error');
+        setSyncError(res.error ?? 'Could not save changes to cloud right now. Saved locally.');
+      }
+    } catch {
+      setSyncState('error');
+      setSyncError('Could not save changes to cloud right now. Your local copy is safe.');
+    }
+  }, []);
 
   useEffect(() => {
     const unsubscribe = initAuth(
@@ -314,28 +456,18 @@ export default function App() {
         setUser(signedInUser);
         setFormsConnected(Boolean(getAccessToken()));
         setIsCheckingAuth(false);
+        void refreshServerEntitlement(false);
         if (signedInUser.emailVerified) {
-          void fetchWorkspaceSettings(signedInUser.uid)
-            .then((cfg) => {
-              if (cfg && (cfg.planTier === 'starter' || cfg.planTier === 'growth' || cfg.planTier === 'enterprise' || cfg.planTier === 'free')) {
-                setSubscriptionTier(cfg.planTier);
-                try {
-                  localStorage.setItem(SUBSCRIPTION_TIER_KEY, cfg.planTier);
-                } catch {
-                  // Ignore storage errors
-                }
-              }
-            })
-            .catch(() => {
-              // Keep local tier on transient read failure
-            });
+          void runCloudPull(signedInUser);
           void fetchUserVentureStates(signedInUser.uid)
             .then((list) => {
-              const map: Record<number, StoredVentureState> = {};
-              for (const item of list) {
-                map[item.ventureNumber] = item;
-              }
-              setUserStates(map);
+              setUserStates((prev) => {
+                const merged: Record<number, StoredVentureState> = { ...prev };
+                for (const item of list) {
+                  merged[item.ventureNumber] = item;
+                }
+                return merged;
+              });
             })
             .catch(() => {
               // Keep existing local states on transient read failure
@@ -364,6 +496,15 @@ export default function App() {
         setUser(null);
         setFormsConnected(false);
         setIsCheckingAuth(false);
+        setSubscriptionTier('free');
+        clearSyncFingerprints();
+        setSyncState('idle');
+        setSyncError(null);
+        try {
+          localStorage.removeItem(SUBSCRIPTION_TIER_KEY);
+        } catch {
+          // Ignore storage error
+        }
         setUserStates({});
         setVotedArenaIds([]);
         setVotedIdeaIds([]);
@@ -375,44 +516,139 @@ export default function App() {
       }
     );
     return unsubscribe;
-  }, []);
+  }, [refreshServerEntitlement, runCloudPull]);
 
-  // Real-time public Firestore Arena subscriptions
+  // Debounced cross-device cloud sync on local workspace edits, reconnect, or tab focus
   useEffect(() => {
+    if (!user || !user.emailVerified) return;
+    if (!isOnline) {
+      setSyncState('offline');
+      return;
+    }
+
+    const scheduleSync = () => {
+      if (syncTimerRef.current) {
+        window.clearTimeout(syncTimerRef.current);
+      }
+      syncTimerRef.current = window.setTimeout(() => {
+        syncTimerRef.current = null;
+        void flushCloudPush(user.uid);
+      }, 2000);
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible' && isOnlineRef.current) {
+        void flushCloudPush(user.uid);
+      }
+    };
+
+    window.addEventListener(SYNC_NEEDED_EVENT, scheduleSync);
+    document.addEventListener('visibilitychange', handleVisibility);
+    if (syncState === 'offline') {
+      void flushCloudPush(user.uid);
+    }
+
+    return () => {
+      window.removeEventListener(SYNC_NEEDED_EVENT, scheduleSync);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      if (syncTimerRef.current) {
+        window.clearTimeout(syncTimerRef.current);
+        syncTimerRef.current = null;
+      }
+    };
+  }, [user, isOnline, flushCloudPush, syncState]);
+
+  const isArenaActive = activeView === 'discover' && discoverTab === 'arena';
+  const isPulseOrArenaActive =
+    activeView === 'discover' && (discoverTab === 'arena' || discoverTab === 'pulse');
+
+  // View-scoped real-time public Firestore Arena subscriptions
+  // (avoids reading ~255+ documents and live push units on Overview, Library, Validate, and Settings)
+  useEffect(() => {
+    if (!isArenaActive) return;
     const unsubLots = subscribeArenaLots((map) => setLiveLotsByNumber(map));
     const unsubProfiles = subscribeArenaProfiles((list) => setArenaProfiles(list));
     const unsubActivity = subscribeArenaActivity((items) => setArenaActivity(items));
     const unsubIdeas = subscribeCommunityIdeas((ideas) => setCommunityIdeas(ideas));
-    const unsubPosts = subscribeCommunityPosts((posts) => setCommunityPosts(posts));
     const unsubCounts = subscribeArenaVoteCounts((counts) => setVoteCounts(counts));
     return () => {
       unsubLots();
       unsubProfiles();
       unsubActivity();
       unsubIdeas();
-      unsubPosts();
       unsubCounts();
     };
-  }, []);
+  }, [isArenaActive]);
 
-  // Fetch authenticated user's personal vote markers whenever uid or ideas list changes
+  useEffect(() => {
+    if (!isPulseOrArenaActive) return;
+    const unsubPosts = subscribeCommunityPosts((posts) => setCommunityPosts(posts));
+    return () => {
+      unsubPosts();
+    };
+  }, [isPulseOrArenaActive]);
+
+  // Reset per-user vote/like marker cache when signed-in account changes
+  useEffect(() => {
+    const nextUid = user?.uid ?? null;
+    if (markerCacheUidRef.current !== nextUid) {
+      markerCacheUidRef.current = nextUid;
+      checkedArenaVotesRef.current.clear();
+      checkedIdeaVotesRef.current.clear();
+      checkedPostLikesRef.current.clear();
+      if (!nextUid) {
+        setVotedArenaIds([]);
+        setVotedIdeaIds([]);
+        setLikedPostIds([]);
+      }
+    }
+  }, [user]);
+
+  // Fetch only uncached vote markers when Arena is active
   const ideaIdsKey = useMemo(() => communityIdeas.map((i) => i.id).sort().join(','), [communityIdeas]);
   useEffect(() => {
-    if (!user) return;
+    if (!user || !isArenaActive) return;
+    const arenaIdsToCheck = ALL_ARENA_VOTE_IDS.filter((id) => !checkedArenaVotesRef.current.has(id));
     const ideaIds = ideaIdsKey ? ideaIdsKey.split(',') : [];
-    void fetchUserVotedItems(user.uid, ALL_ARENA_VOTE_IDS, ideaIds).then((res) => {
-      setVotedArenaIds(res.votedArenaIds);
-      setVotedIdeaIds(res.votedIdeaIds);
-    });
-  }, [user, ideaIdsKey]);
+    const ideaIdsToCheck = ideaIds.filter((id) => !checkedIdeaVotesRef.current.has(id));
+    if (arenaIdsToCheck.length === 0 && ideaIdsToCheck.length === 0) return;
 
+    for (const id of arenaIdsToCheck) checkedArenaVotesRef.current.add(id);
+    for (const id of ideaIdsToCheck) checkedIdeaVotesRef.current.add(id);
+
+    let active = true;
+    void fetchUserVotedItems(user.uid, arenaIdsToCheck, ideaIdsToCheck).then((res) => {
+      if (!active) return;
+      if (res.votedArenaIds.length > 0) {
+        setVotedArenaIds((prev) => Array.from(new Set([...prev, ...res.votedArenaIds])));
+      }
+      if (res.votedIdeaIds.length > 0) {
+        setVotedIdeaIds((prev) => Array.from(new Set([...prev, ...res.votedIdeaIds])));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [user, isArenaActive, ideaIdsKey]);
+
+  // Fetch only uncached post like markers when Pulse or Arena is active
   const postIdsKey = useMemo(() => communityPosts.map((p) => p.id).sort().join(','), [communityPosts]);
   useEffect(() => {
-    if (!user || !postIdsKey) return;
-    void fetchUserLikedPosts(user.uid, postIdsKey.split(',')).then((ids) => {
-      setLikedPostIds(ids);
+    if (!user || !isPulseOrArenaActive || !postIdsKey) return;
+    const postIdsToCheck = postIdsKey.split(',').filter((id) => !checkedPostLikesRef.current.has(id));
+    if (postIdsToCheck.length === 0) return;
+
+    for (const id of postIdsToCheck) checkedPostLikesRef.current.add(id);
+
+    let active = true;
+    void fetchUserLikedPosts(user.uid, postIdsToCheck).then((ids) => {
+      if (!active || ids.length === 0) return;
+      setLikedPostIds((prev) => Array.from(new Set([...prev, ...ids])));
     });
-  }, [user, postIdsKey]);
+    return () => {
+      active = false;
+    };
+  }, [user, isPulseOrArenaActive, postIdsKey]);
 
   const arenaLots: ArenaTrackLot[] = useMemo(() => {
     return ARENA_CATALOG_LOTS.map((base) => {
@@ -597,6 +833,15 @@ export default function App() {
     await signOutUser();
     setUser(null);
     setFormsConnected(false);
+    setSubscriptionTier('free');
+    clearSyncFingerprints();
+    setSyncState('idle');
+    setSyncError(null);
+    try {
+      localStorage.removeItem(SUBSCRIPTION_TIER_KEY);
+    } catch {
+      // Ignore storage error
+    }
     setUserStates({});
     setVotedArenaIds([]);
     setVotedIdeaIds([]);
@@ -616,6 +861,11 @@ export default function App() {
     setLikedPostIds([]);
     setDropAlerts({});
     setSubscriptionTier('free');
+    try {
+      localStorage.removeItem(SUBSCRIPTION_TIER_KEY);
+    } catch {
+      // Ignore storage error
+    }
     setAuthNoticeTone('success');
     setAuthNotice('Your account and saved workspace data have been permanently deleted.');
   };
@@ -637,7 +887,7 @@ export default function App() {
       return next;
     });
 
-    if (user) {
+    if (user && user.emailVerified) {
       await saveUserVentureState(user.uid, payload, existed);
       const v = VENTURE_BY_NUMBER.get(payload.ventureNumber);
       void logUserActivity(user.uid, {
@@ -647,6 +897,9 @@ export default function App() {
       }).catch(() => {
         // Non-blocking audit write
       });
+    } else if (user && !user.emailVerified) {
+      setAuthNoticeTone('error');
+      setAuthNotice('Saved locally on this device. Verify your email address to sync changes to the cloud.');
     }
   };
 
@@ -770,20 +1023,16 @@ export default function App() {
       workEmail: string;
       paymentMethod: string;
       orderRef?: string;
+      eligibilityConfirmed: boolean;
     }) => {
+      // Save quote preference only — never unlock paid features on the frontend!
       setPreselectedPlan(selection.planTier);
-      setSubscriptionTier(selection.planTier);
-      try {
-        localStorage.setItem(SUBSCRIPTION_TIER_KEY, selection.planTier);
-      } catch {
-        // Ignore storage errors
-      }
-      if (user) {
+      if (user && user.emailVerified) {
         const existing = await fetchWorkspaceSettings(user.uid);
         const nextSettings = {
           orgName: selection.orgName || existing?.orgName || 'Meridian Workspace',
           orgSlug: sanitizeOrgSlug(selection.orgName || existing?.orgSlug || 'meridian-org'),
-          planTier: selection.planTier,
+          planTier: existing?.planTier ?? 'free',
           billingCycle: selection.billingCycle,
           seatCount: selection.seatCount,
           defaultModel: existing?.defaultModel ?? 'thinking',
@@ -792,11 +1041,35 @@ export default function App() {
         await saveWorkspaceSettings(user.uid, nextSettings, Boolean(existing));
         void logUserActivity(user.uid, {
           area: 'settings',
-          action: selection.orderRef ? 'Saved plan quote' : 'Updated workspace plan',
-          detail: `${selection.orderRef ? `${selection.orderRef} · ` : ''}${selection.planTier} (${selection.billingCycle}, ${selection.seatCount} seats · ${selection.paymentMethod})`,
+          action: selection.orderRef ? 'Saved plan quote' : 'Updated quote preference',
+          detail: `${selection.orderRef ? `${selection.orderRef} · ` : ''}${selection.planTier} quote (${selection.billingCycle}, ${selection.seatCount} seats · awaiting verified payment)`,
         }).catch(() => {
           // Non-blocking audit write
         });
+        // Check server checkout endpoint; only redirects to processor URL when live billing is configured
+        try {
+          const authHeaders = await getAuthHeaders();
+          const resp = await fetch('/api/billing/checkout-session', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...authHeaders },
+            body: JSON.stringify({
+              planId: selection.planTier,
+              cycle: selection.billingCycle,
+              seats: selection.seatCount,
+              eligibilityConfirmed: selection.eligibilityConfirmed,
+            }),
+          });
+          if (resp.ok) {
+            const payload = (await resp.json()) as { checkoutUrl?: string };
+            if (payload.checkoutUrl && payload.checkoutUrl.startsWith('https://checkout.stripe.com/')) {
+              window.location.assign(payload.checkoutUrl);
+              return;
+            }
+          }
+        } catch {
+          // Stay safely on verified tier
+        }
+        await refreshServerEntitlement(false);
         setSettingsVersion((v) => v + 1);
       } else {
         try {
@@ -806,7 +1079,7 @@ export default function App() {
         }
       }
     },
-    [user]
+    [user, refreshServerEntitlement]
   );
 
   const handleRevertToFree = useCallback(() => {
@@ -815,13 +1088,13 @@ export default function App() {
     setArenaCredits(FREE_PREVIEW_CREDITS);
     setFreeBidsUsed(0);
     try {
-      localStorage.setItem(SUBSCRIPTION_TIER_KEY, 'free');
+      localStorage.removeItem(SUBSCRIPTION_TIER_KEY);
       localStorage.setItem(ARENA_CREDITS_KEY, String(FREE_PREVIEW_CREDITS));
       localStorage.setItem(ARENA_FREE_BIDS_KEY, '0');
     } catch {
       // Ignore storage error
     }
-    if (user) {
+    if (user && user.emailVerified) {
       void fetchWorkspaceSettings(user.uid)
         .then((existing) => {
           if (!existing) return;
@@ -847,7 +1120,7 @@ export default function App() {
       longestStreak?: number;
       lastCheckInDay?: string | null;
     }) => {
-      if (!user) return;
+      if (!user || !user.emailVerified) return;
       const effectiveTier = overrides?.tier ?? subscriptionTier;
       const heldLots = arenaLots.filter((l) => l.isUserHolder);
       const tracksHeld = Math.max(0, heldLots.length + (overrides?.deltaTracks ?? 0));
@@ -901,7 +1174,8 @@ export default function App() {
 
   const handlePlaceBid = useCallback(
     async (ventureNumber: number, amount: number) => {
-      if (!user) throw new Error('Sign in with Google to place a live bid.');
+      if (!user) throw new Error('Sign in with Google or a verified email to place a live bid.');
+      if (!user.emailVerified) throw new Error('Verify your email address first to place a live bid.');
       const lot = arenaLots.find((l) => l.ventureNumber === ventureNumber);
       if (!lot) throw new Error('Track not found.');
       const actorName = user.displayName || user.email?.split('@')[0] || 'Founder';
@@ -930,7 +1204,8 @@ export default function App() {
 
   const handleStealTrack = useCallback(
     async (ventureNumber: number, amount: number) => {
-      if (!user) throw new Error('Sign in with Google to steal a track.');
+      if (!user) throw new Error('Sign in with Google or a verified email to steal a track.');
+      if (!user.emailVerified) throw new Error('Verify your email address first to steal a track.');
       const lot = arenaLots.find((l) => l.ventureNumber === ventureNumber);
       if (!lot) throw new Error('Track not found.');
       const actorName = user.displayName || user.email?.split('@')[0] || 'Founder';
@@ -949,7 +1224,8 @@ export default function App() {
 
   const handleShieldTrack = useCallback(
     async (ventureNumber: number) => {
-      if (!user) throw new Error('Sign in with Google to shield a track.');
+      if (!user) throw new Error('Sign in with Google or a verified email to shield a track.');
+      if (!user.emailVerified) throw new Error('Verify your email address first to shield a track.');
       const lot = arenaLots.find((l) => l.ventureNumber === ventureNumber);
       if (!lot) throw new Error('Track not found.');
       const actorName = user.displayName || user.email?.split('@')[0] || 'Founder';
@@ -972,7 +1248,8 @@ export default function App() {
 
   const handleToggleArenaUpvote = useCallback(
     async (id: string, title: string) => {
-      if (!user) throw new Error('Sign in with Google to upvote.');
+      if (!user) throw new Error('Sign in with Google or a verified email to upvote.');
+      if (!user.emailVerified) throw new Error('Verify your email address first to upvote.');
       const currentlyVoted = votedArenaIds.includes(id);
       const actorName = user.displayName || user.email?.split('@')[0] || 'Founder';
       await toggleArenaItemUpvote({ uid: user.uid, actorName, itemId: id, title, currentlyVoted });
@@ -986,7 +1263,8 @@ export default function App() {
 
   const handleToggleIdeaUpvote = useCallback(
     async (ideaId: string) => {
-      if (!user) throw new Error('Sign in with Google to upvote pitches.');
+      if (!user) throw new Error('Sign in with Google or a verified email to upvote pitches.');
+      if (!user.emailVerified) throw new Error('Verify your email address first to upvote pitches.');
       const currentlyVoted = votedIdeaIds.includes(ideaId);
       await toggleCommunityIdeaUpvote({ uid: user.uid, ideaId, currentlyVoted });
       setVotedIdeaIds((prev) =>
@@ -998,7 +1276,8 @@ export default function App() {
 
   const handleSaveDropAlert = useCallback(
     async (dropId: string, email: string) => {
-      if (!user) throw new Error('Sign in with Google to save private drop alerts.');
+      if (!user) throw new Error('Sign in with Google or a verified email to save private drop alerts.');
+      if (!user.emailVerified) throw new Error('Verify your email address first to save private drop alerts.');
       await saveUserDropAlert(user.uid, dropId, email);
       setDropAlerts((prev) => ({ ...prev, [dropId]: email }));
     },
@@ -1007,7 +1286,7 @@ export default function App() {
 
   const handleRemoveDropAlert = useCallback(
     async (dropId: string) => {
-      if (!user) return;
+      if (!user || !user.emailVerified) return;
       await removeUserDropAlert(user.uid, dropId);
       setDropAlerts((prev) => {
         const next = { ...prev };
@@ -1020,7 +1299,8 @@ export default function App() {
 
   const handleSubmitCommunityIdea = useCallback(
     async (idea: { title: string; division: string; summary: string; tamLabel?: string }) => {
-      if (!user) throw new Error('Sign in with Google to publish a pitch.');
+      if (!user) throw new Error('Sign in with Google or a verified email to publish a pitch.');
+      if (!user.emailVerified) throw new Error('Verify your email address first to publish a pitch.');
       const authorName = user.displayName || user.email?.split('@')[0] || 'Founder';
       await createCommunityIdea({
         uid: user.uid,
@@ -1037,6 +1317,9 @@ export default function App() {
 
   const handleClaimDailyStreak = useCallback(async () => {
     if (!user) return null;
+    if (!user.emailVerified) {
+      throw new Error('Verify your email address first to claim your daily check-in.');
+    }
     const actorName = user.displayName || user.email?.split('@')[0] || 'Founder';
     const handle = `@${actorName.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14) || 'founder'}`;
     const res = await claimDailyStreakAtomic({
@@ -1066,7 +1349,8 @@ export default function App() {
       trackCode?: string;
       linkUrl?: string;
     }) => {
-      if (!user) throw new Error('Sign in with Google to publish a post.');
+      if (!user) throw new Error('Sign in with Google or a verified email to publish a post.');
+      if (!user.emailVerified) throw new Error('Verify your email address first to publish a post.');
       const authorName = user.displayName || user.email?.split('@')[0] || 'Founder';
       const authorHandle = `@${authorName.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14) || 'founder'}`;
       await createCommunityPost({
@@ -1083,6 +1367,7 @@ export default function App() {
   const handleToggleLikePost = useCallback(
     async (postId: string, currentlyLiked: boolean) => {
       if (!user) return;
+      if (!user.emailVerified) throw new Error('Verify your email address first to like posts.');
       await toggleCommunityPostLike({ uid: user.uid, postId, currentlyLiked });
       setLikedPostIds((prev) =>
         currentlyLiked ? prev.filter((id) => id !== postId) : [...prev, postId]
@@ -1092,8 +1377,9 @@ export default function App() {
   );
 
   const handleDeleteCommunityPost = useCallback(async (postId: string) => {
+    if (!user?.emailVerified) throw new Error('Verify your email address first to delete posts.');
     await deleteCommunityPost(postId);
-  }, []);
+  }, [user]);
 
   const handleScoreIdea = useCallback(
     async (idea: SubmittedCommunityIdea): Promise<{ score: number; verdict: string }> => {
@@ -1140,6 +1426,7 @@ export default function App() {
       const next = prev.includes(num) ? prev.filter((id) => id !== num) : [...prev, num];
       try {
         localStorage.setItem(WATCHLIST_STORAGE_KEY, JSON.stringify(next));
+        emitLocalSyncNeeded();
       } catch {
         // Ignore storage error
       }
@@ -1173,11 +1460,15 @@ export default function App() {
 
   const handleTrackInCrm = useCallback(
     async (venture: VentureIdea) => {
-      if (!user) {
+      if (!user || !user.emailVerified) {
         setSelectedVenture(null);
         setWorkspaceSection('crm');
         setActiveView('validate');
         window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+        if (user && !user.emailVerified) {
+          setAuthNoticeTone('error');
+          setAuthNotice('Verify your email address to add opportunities to your private CRM pipeline.');
+        }
         return;
       }
       const ov = userStates[venture.number];
@@ -1224,6 +1515,12 @@ export default function App() {
     <CelebrationProvider>
       <ErrorBoundary>
         <div className="relative min-h-screen bg-[#F7F6F1] dark:bg-[#0E1513] text-[#172321] flex flex-col">
+          <a
+            href="#main-content"
+            className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-[#172321] focus:text-white focus:text-xs focus:font-semibold focus:shadow-lg"
+          >
+            Skip to main content
+          </a>
           <div className="relative z-10 flex min-h-screen">
           <ScrollProgressBar />
           <RouteProgressIndicator active={routeTransitioning} />
@@ -1288,7 +1585,7 @@ export default function App() {
                     <Search className="w-3.5 h-3.5 shrink-0" />
                     Quick jump
                   </span>
-                  <kbd className="text-[10px] font-mono text-[#68736F]">⌘K</kbd>
+                  <kbd className="text-[11px] font-mono text-[#68736F]">⌘K</kbd>
                 </button>
                 <button
                   type="button"
@@ -1302,19 +1599,54 @@ export default function App() {
               </div>
 
               {user ? (
-                <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border border-[#DCE2DC] bg-[#F2F3ED]">
-                  <span className="text-[11px] font-medium text-[#364440] truncate">
-                    {user.email || user.displayName || 'Signed in'}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => void handleSignOut()}
-                    aria-label="Sign out"
-                    title="Sign out"
-                    className="text-[#68736F] hover:text-[#172321] shrink-0"
-                  >
-                    <LogOut className="w-3.5 h-3.5" />
-                  </button>
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border border-[#DCE2DC] bg-[#F2F3ED]">
+                    <span className="text-[11px] font-medium text-[#364440] truncate">
+                      {user.email || user.displayName || 'Signed in'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void handleSignOut()}
+                      aria-label="Sign out"
+                      title="Sign out"
+                      className="text-[#68736F] hover:text-[#172321] shrink-0"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  {user.emailVerified && (
+                    <div className="px-1 flex items-center justify-between gap-2 text-[11px] text-[#55615D]">
+                      <span className="inline-flex items-center gap-1.5 truncate">
+                        {syncState === 'syncing' ? (
+                          <RefreshCw className="w-3 h-3 animate-spin text-[#24786A] shrink-0" />
+                        ) : syncState === 'offline' || !isOnline ? (
+                          <CloudOff className="w-3 h-3 text-[#B97945] shrink-0" />
+                        ) : syncState === 'error' ? (
+                          <CloudOff className="w-3 h-3 text-red-700 shrink-0" />
+                        ) : (
+                          <Cloud className="w-3 h-3 text-[#24786A] shrink-0" />
+                        )}
+                        <span className="truncate">
+                          {syncState === 'syncing'
+                            ? 'Syncing…'
+                            : !isOnline || syncState === 'offline'
+                            ? 'Offline · Saved locally'
+                            : syncState === 'error'
+                            ? 'Sync paused'
+                            : 'Synced across devices'}
+                        </span>
+                      </span>
+                      {syncState === 'error' && isOnline && (
+                        <button
+                          type="button"
+                          onClick={() => void runCloudPull(user)}
+                          className="font-semibold text-[#24786A] hover:underline shrink-0"
+                        >
+                          Retry
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               ) : (
                 <button
@@ -1439,6 +1771,7 @@ export default function App() {
                   type="button"
                   onClick={() => setMobileMenuOpen(true)}
                   aria-label="Open navigation menu"
+                  aria-expanded={mobileMenuOpen}
                   className="h-9 w-9 rounded-lg border border-[#DCE2DC] bg-white inline-flex items-center justify-center text-[#172321] shrink-0"
                 >
                   <Menu className="w-4 h-4" />
@@ -1482,6 +1815,41 @@ export default function App() {
               </div>
             </header>
 
+            {/* Offline & sync recovery notice */}
+            {(!isOnline || (user?.emailVerified && syncState === 'error' && syncError)) && (
+              <div
+                role={!isOnline ? 'status' : 'alert'}
+                className={`border-b px-5 py-2.5 text-xs ${
+                  !isOnline
+                    ? 'border-[#E6D5C3] bg-[#FBF6F0] text-[#5C3D1E]'
+                    : 'border-red-200 bg-red-50 text-red-900'
+                }`}
+              >
+                <div className="max-w-[1200px] mx-auto flex flex-wrap items-center justify-between gap-3">
+                  <span className="inline-flex items-center gap-2 leading-snug">
+                    {!isOnline ? (
+                      <WifiOff className="w-3.5 h-3.5 shrink-0 text-[#B97945]" aria-hidden="true" />
+                    ) : (
+                      <CloudOff className="w-3.5 h-3.5 shrink-0 text-red-700" aria-hidden="true" />
+                    )}
+                    {!isOnline
+                      ? 'You are offline. Changes are saved on this device and will sync when you reconnect.'
+                      : syncError}
+                  </span>
+                  {isOnline && user?.emailVerified && syncState === 'error' && (
+                    <button
+                      type="button"
+                      onClick={() => void runCloudPull(user)}
+                      className="inline-flex items-center gap-1.5 font-semibold underline underline-offset-2 shrink-0 hover:opacity-80"
+                    >
+                      <RefreshCw className="w-3 h-3" aria-hidden="true" />
+                      Retry sync
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* Global sign-in / OAuth status banner */}
             {authNotice && (
               <div
@@ -1507,7 +1875,7 @@ export default function App() {
             )}
 
             {/* Main Viewport */}
-            <main className="flex-1 min-w-0">
+            <main id="main-content" tabIndex={-1} className="flex-1 min-w-0 focus:outline-none">
           <AnimatePresence mode="wait">
             <motion.div
               key={activeView}
@@ -1892,9 +2260,6 @@ export default function App() {
                       onConnectGoogleForms={handleConnectGoogleForms}
                       onSignIn={handleSignIn}
                       onSignOut={handleSignOut}
-                    onAccountDeleted={handleAccountDeleted}
-                      onAccountDeleted={handleAccountDeleted}
-                      onAccountDeleted={handleAccountDeleted}
                       onAccountDeleted={handleAccountDeleted}
                       initialSection={validateTab === 'crm' ? 'crm' : 'forms'}
                       allowedSections={['forms', 'crm']}
@@ -1932,7 +2297,7 @@ export default function App() {
                               Turn assumptions into dated tests
                             </h1>
                             <p className="text-sm text-[#43504C] max-w-xl leading-relaxed">
-                              Create experiments, assign due dates, record dated field observations, and mark outcomes — alongside your 18 execution milestones and workflow rules.
+                              Create experiments, assign due dates, record dated field observations, and mark outcomes — alongside your 19 execution milestones and workflow rules.
                             </p>
                           </div>
                           <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#F2F3ED] border border-[#DCE2DC] self-start overflow-x-auto max-w-full">
@@ -1956,7 +2321,7 @@ export default function App() {
                                   : 'text-[#43504C] hover:text-[#172321]'
                               }`}
                             >
-                              Milestones (18)
+                              Milestones (19)
                             </button>
                             <button
                               type="button"
@@ -2015,13 +2380,14 @@ export default function App() {
                       onConnectGoogleForms={handleConnectGoogleForms}
                       onSignIn={handleSignIn}
                       onSignOut={handleSignOut}
+                      onAccountDeleted={handleAccountDeleted}
                       initialSection="automations"
                       allowedSections={['automations']}
                       heading="Workflow rules"
                       subtitle="Save repeatable prompts and experiment triggers attached to your private account."
                       signedOutEyebrow="Experiments · Workflow rules"
                       signedOutHeading="Sign in to save workflow rules"
-                      signedOutDescription="Use your Google account to create, toggle, and run saved validation workflow rules."
+                      signedOutDescription="Sign in with email or Google to create, toggle, and run saved validation workflow rules."
                       hideChecklist
                       preselectedPlan={preselectedPlan}
                       settingsVersion={settingsVersion}
@@ -2104,13 +2470,14 @@ export default function App() {
                       onConnectGoogleForms={handleConnectGoogleForms}
                       onSignIn={handleSignIn}
                       onSignOut={handleSignOut}
+                      onAccountDeleted={handleAccountDeleted}
                       initialSection="decisions"
                       allowedSections={['decisions', 'activity']}
                       heading="Cloud decisions & activity log"
                       subtitle="Sync account-isolated decisions and review the append-only activity log when signed in."
                       signedOutEyebrow="Decision journal · Cloud sync"
                       signedOutHeading="Sign in for cloud-synced decisions"
-                      signedOutDescription="Every cloud decision entry and activity event is isolated to your Google account so your team can audit changes across devices."
+                      signedOutDescription="Every cloud decision entry and activity event is isolated to your verified account so your team can audit changes across devices."
                       hideChecklist
                       preselectedPlan={preselectedPlan}
                       settingsVersion={settingsVersion}
@@ -2149,13 +2516,14 @@ export default function App() {
                     onConnectGoogleForms={handleConnectGoogleForms}
                     onSignIn={handleSignIn}
                     onSignOut={handleSignOut}
+                    onAccountDeleted={handleAccountDeleted}
                     initialSection={workspaceSection === 'billing' ? 'billing' : 'settings'}
                     allowedSections={['settings', 'billing']}
                     heading="Settings and billing"
-                    subtitle="Manage organization preferences, JSON backups, and non-billing plan quote blueprints."
+                    subtitle="Manage organization preferences, verified backups, account protection, and plan quotes."
                     signedOutEyebrow="Settings and billing"
-                    signedOutHeading="Sign in to manage workspace settings"
-                    signedOutDescription="Organization settings, backups, and saved plan preferences belong to your Google account. No live credit card billing is connected."
+                    signedOutHeading="Sign in to manage account & settings"
+                    signedOutDescription="Organization settings, verified exports, session checks, and account deletion belong strictly to your authenticated account."
                     hideChecklist
                     preselectedPlan={preselectedPlan}
                     settingsVersion={settingsVersion}

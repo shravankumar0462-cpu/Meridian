@@ -196,7 +196,10 @@ service cloud.firestore {
     // Venture States (all 67 ideas per user)
     match /users/{userId}/ventureStates/{ventureId} {
       allow get: if isVerifiedOwner(userId) && isValidId(ventureId);
-      allow list: if isVerifiedOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow list: if isVerifiedOwner(userId)
+        && request.query.limit != null
+        && request.query.limit <= 100
+        && resource.data.ownerId == request.auth.uid;
       allow create: if isVerifiedOwner(userId)
         && isValidId(ventureId)
         && isValidVentureState(incoming(), userId)
@@ -218,7 +221,10 @@ service cloud.firestore {
     // AI-Native CRM Deals
     match /users/{userId}/deals/{dealId} {
       allow get: if isVerifiedOwner(userId) && isValidId(dealId);
-      allow list: if isVerifiedOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow list: if isVerifiedOwner(userId)
+        && request.query.limit != null
+        && request.query.limit <= 100
+        && resource.data.ownerId == request.auth.uid;
       allow create: if isVerifiedOwner(userId)
         && isValidId(dealId)
         && isValidCrmDeal(incoming(), userId)
@@ -243,7 +249,10 @@ service cloud.firestore {
     // Executive Decisions Log
     match /users/{userId}/decisions/{decisionId} {
       allow get: if isVerifiedOwner(userId) && isValidId(decisionId);
-      allow list: if isVerifiedOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow list: if isVerifiedOwner(userId)
+        && request.query.limit != null
+        && request.query.limit <= 100
+        && resource.data.ownerId == request.auth.uid;
       allow create: if isVerifiedOwner(userId)
         && isValidId(decisionId)
         && isValidDecisionEntry(incoming(), userId)
@@ -268,7 +277,10 @@ service cloud.firestore {
     // Google Forms Registry
     match /users/{userId}/formsRegistry/{registryId} {
       allow get: if isVerifiedOwner(userId) && isValidId(registryId);
-      allow list: if isVerifiedOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow list: if isVerifiedOwner(userId)
+        && request.query.limit != null
+        && request.query.limit <= 100
+        && resource.data.ownerId == request.auth.uid;
       allow create: if isVerifiedOwner(userId)
         && isValidId(registryId)
         && isValidFormRegistryItem(incoming(), userId)
@@ -288,7 +300,10 @@ service cloud.firestore {
     // SaaS Workflow Automations
     match /users/{userId}/automations/{automationId} {
       allow get: if isVerifiedOwner(userId) && isValidId(automationId);
-      allow list: if isVerifiedOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow list: if isVerifiedOwner(userId)
+        && request.query.limit != null
+        && request.query.limit <= 100
+        && resource.data.ownerId == request.auth.uid;
       allow create: if isVerifiedOwner(userId)
         && isValidId(automationId)
         && isValidAutomationRule(incoming(), userId)
@@ -313,7 +328,10 @@ service cloud.firestore {
     // Immutable Workspace Audit Activity Log
     match /users/{userId}/activity/{activityId} {
       allow get: if isVerifiedOwner(userId) && isValidId(activityId);
-      allow list: if isVerifiedOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow list: if isVerifiedOwner(userId)
+        && request.query.limit != null
+        && request.query.limit <= 100
+        && resource.data.ownerId == request.auth.uid;
       allow create: if isVerifiedOwner(userId)
         && isValidId(activityId)
         && isValidActivityEvent(incoming(), userId)
@@ -322,7 +340,7 @@ service cloud.firestore {
       allow delete: if isVerifiedOwner(userId) && isValidId(activityId);
     }
 
-    // Organization & SaaS Plan Settings
+    // Organization & SaaS Plan Settings (planTier cannot be self-upgraded from client)
     match /users/{userId}/settings/{docId} {
       allow get: if isVerifiedOwner(userId) && isValidId(docId) && docId == 'org';
       allow list: if false;
@@ -330,18 +348,64 @@ service cloud.firestore {
         && isValidId(docId)
         && docId == 'org'
         && isValidWorkspaceSettings(incoming(), userId)
+        && incoming().planTier == 'free'
         && incoming().updatedAt == request.time;
       allow update: if isVerifiedOwner(userId)
         && isValidId(docId)
         && docId == 'org'
         && isValidWorkspaceSettings(incoming(), userId)
         && incoming().ownerId == existing().ownerId
+        && incoming().planTier == existing().planTier
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'orgName', 'orgSlug', 'planTier', 'billingCycle',
+          'orgName', 'orgSlug', 'billingCycle',
           'seatCount', 'defaultModel', 'focusDivision', 'updatedAt'
         ]);
       allow delete: if isVerifiedOwner(userId) && isValidId(docId) && docId == 'org';
+    }
+
+    // Server-Verified Subscription Entitlement Mirror (strictly non-writable by clients)
+    match /users/{userId}/entitlement/{docId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(docId) && docId == 'current';
+      allow list: if false;
+      allow create: if false;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // Validation Blueprint: WorkspaceSyncBucket (cross-device founder records)
+    function isValidWorkspaceSyncBucket(data, userId, bucketId) {
+      return bucketId in ['workspaces', 'experiments', 'decisions', 'founderFit', 'research', 'corrections']
+        && data.keys().hasAll(['ownerId', 'schemaVersion', 'updatedAtIso', 'itemCount', 'payload', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'schemaVersion', 'updatedAtIso', 'itemCount', 'payload', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
+        && data.schemaVersion is int && data.schemaVersion == 1
+        && data.updatedAtIso is string && data.updatedAtIso.size() >= 10 && data.updatedAtIso.size() <= 40
+        && data.itemCount is int && data.itemCount >= 0 && data.itemCount <= 500
+        && data.payload is map && data.payload.size() <= 100
+        && isValidTimestamp(data.updatedAt);
+    }
+
+    // Private Cross-Device Workspace Sync Buckets
+    match /users/{userId}/workspaceSync/{bucketId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(bucketId);
+      allow list: if isVerifiedOwner(userId)
+        && request.query.limit != null
+        && request.query.limit <= 10
+        && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(bucketId)
+        && isValidWorkspaceSyncBucket(incoming(), userId, bucketId)
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(bucketId)
+        && isValidWorkspaceSyncBucket(incoming(), userId, bucketId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'schemaVersion', 'updatedAtIso', 'itemCount', 'payload', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedOwner(userId) && isValidId(bucketId);
     }
 
     // =========================================================================
@@ -470,6 +534,7 @@ service cloud.firestore {
       allow create: if isVerifiedUser()
         && isValidId(lotId)
         && isValidArenaLot(incoming())
+        && lotId == 'lot_' + string(incoming().ventureNumber)
         && incoming().holderId == request.auth.uid
         && incoming().currentBid >= 100
         && incoming().currentBid <= 500
@@ -651,7 +716,8 @@ service cloud.firestore {
           && isValidId(ideaId)
           && isValidId(voterId)
           && isValidVoteMarker(incoming(), voterId)
-          && incoming().createdAt == request.time;
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/communityIdeas/$(ideaId));
         allow update: if false;
         allow delete: if isVerifiedOwner(voterId) && isValidId(ideaId) && isValidId(voterId);
       }
@@ -704,7 +770,10 @@ service cloud.firestore {
     // Private PII-Isolated Weekly Drop Email Alerts
     match /users/{userId}/dropAlerts/{dropId} {
       allow get: if isVerifiedOwner(userId) && isValidId(dropId);
-      allow list: if isVerifiedOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow list: if isVerifiedOwner(userId)
+        && request.query.limit != null
+        && request.query.limit <= 100
+        && resource.data.ownerId == request.auth.uid;
       allow create: if isVerifiedOwner(userId)
         && isValidId(dropId)
         && isValidDropAlert(incoming(), userId, dropId)
@@ -780,7 +849,8 @@ service cloud.firestore {
           && isValidId(postId)
           && isValidId(voterId)
           && isValidVoteMarker(incoming(), voterId)
-          && incoming().createdAt == request.time;
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/communityPosts/$(postId));
         allow update: if false;
         allow delete: if isVerifiedOwner(voterId) && isValidId(postId) && isValidId(voterId);
       }

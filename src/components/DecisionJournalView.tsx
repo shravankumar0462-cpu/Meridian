@@ -370,6 +370,7 @@ export function DecisionJournalView() {
             <Search className="w-3.5 h-3.5 text-[#9CA3AF] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
+              aria-label="Search decision journal"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search assumptions, evidence, reasons, or ideas..."

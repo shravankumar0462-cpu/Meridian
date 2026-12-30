@@ -138,7 +138,7 @@ export function FreeResourcesJourneySection({
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-mono text-[#8A562B]">{step.index}</span>
                     <span
-                      className={`text-[10px] font-medium px-2 py-0.5 rounded-md border ${
+                      className={`text-[11px] font-medium px-2 py-0.5 rounded-md border ${
                         isDone
                           ? 'bg-[#E6F1EE] text-[#1C6055] border-[#C5DDD7]'
                           : 'bg-[#F2F3ED] text-[#43504C] border-[#DCE2DC]'

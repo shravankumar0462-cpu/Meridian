@@ -15,6 +15,7 @@ import {
   computePlaybookProgress,
   type PlaybookStage,
 } from '../utils/playbook';
+import { emitLocalSyncNeeded } from '../utils/cloudSync';
 
 interface Props {
   onAction: (target: PlaybookStage['actionTarget']) => void;
@@ -38,6 +39,7 @@ export function StartupPlaybook({ onAction }: Props) {
         : deduplicateTaskIds([...prev, taskId]);
       try {
         window.localStorage.setItem(PLAYBOOK_STORAGE_KEY, JSON.stringify(next));
+        emitLocalSyncNeeded();
       } catch {
         // Ignore storage errors
       }
@@ -61,6 +63,7 @@ export function StartupPlaybook({ onAction }: Props) {
     setCompletedIds([]);
     try {
       window.localStorage.removeItem(PLAYBOOK_STORAGE_KEY);
+      emitLocalSyncNeeded();
     } catch {
       // Ignore storage errors
     }

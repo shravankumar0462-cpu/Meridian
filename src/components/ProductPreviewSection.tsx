@@ -12,20 +12,32 @@ import {
 import { IdeaMatchmaker } from './IdeaMatchmaker';
 import { StartupPlaybook } from './StartupPlaybook';
 import { EASE_FLUID } from './MotionPrimitives';
-import { EDITORIAL_MEDIA } from '../utils/editorialMedia';
+import { PRODUCT_SCREENSHOTS } from '../utils/productScreenshots';
 
-type PreviewTab = 'report' | 'screens' | 'matchmaker' | 'playbook';
+type PreviewTab = 'screens' | 'report' | 'matchmaker' | 'playbook';
 
 const PREVIEW_TABS: Array<{ id: PreviewTab; label: string }> = [
-  { id: 'report', label: 'Example report' },
   { id: 'screens', label: 'Product screens' },
+  { id: 'report', label: 'Example report' },
   { id: 'matchmaker', label: 'Fit engine' },
   { id: 'playbook', label: 'Execution guide' },
 ];
 
 interface Props {
   tier: SubscriptionTier;
-  onNavigate: (view: 'overview' | 'arena' | 'pulse' | 'ventures' | 'orbital' | 'ai' | 'workspace') => void;
+  onNavigate: (
+    view:
+      | 'overview'
+      | 'arena'
+      | 'pulse'
+      | 'discover'
+      | 'ventures'
+      | 'orbital'
+      | 'ai'
+      | 'workspace'
+      | 'validate'
+      | 'decisions'
+  ) => void;
   onOpenVenture?: (venture: VentureIdea) => void;
   onTriggerPaywall?: (feature: FeatureKey, ventureNumber?: number) => void;
   onShareReferral?: (ventureNumber?: number) => Promise<void>;
@@ -40,7 +52,7 @@ export function ProductPreviewSection({
   onShareReferral,
   referralCopied = false,
 }: Props) {
-  const [tab, setTab] = useState<PreviewTab>('report');
+  const [tab, setTab] = useState<PreviewTab>('screens');
   const report = getSampleResearchReport();
 
   const handleDownloadReport = () => {
@@ -56,31 +68,31 @@ export function ProductPreviewSection({
 
   const screenCards = [
     {
-      title: 'Startup Library & Unit Economics',
-      caption: '67 structured startup tracks with editable capital sliders, conviction notes, and side-by-side comparison.',
-      meta: 'Directory · Free tracks #01–#06',
-      image: '/src/assets/images/yc_founders_office_1798292532308.jpg',
-      alt: 'Founders reviewing startup plans around a sunlit wooden office table',
-      cta: 'Open Directory',
-      onClick: () => onNavigate('ventures'),
+      title: 'Research library & evidence briefs',
+      caption: '67 structured opportunity briefs filterable by industry, customer type, problem, geography, and evidence strength.',
+      meta: 'Actual app · Discover opportunities',
+      image: PRODUCT_SCREENSHOTS.discover.src,
+      alt: PRODUCT_SCREENSHOTS.discover.alt,
+      cta: 'Open Research library',
+      onClick: () => onNavigate('discover'),
     },
     {
-      title: 'Founder Pulse & Live News',
-      caption: 'Scroll startup theses, curated case studies, and live Hacker News launch and post-mortem discussions.',
-      meta: 'Pulse · Live HN feed',
-      image: '/src/assets/images/founder_reels_studio_bg_1798392724145.jpg',
-      alt: 'Sunlit founder studio loft overlooking the city skyline',
-      cta: 'Open Founder Pulse',
-      onClick: () => onNavigate('pulse'),
+      title: '8-section Validation workspace',
+      caption: 'Structure every idea across problem, market, competitors, discovery questions, risks, tests, and assumption counts.',
+      meta: 'Actual app · Validate an idea',
+      image: PRODUCT_SCREENSHOTS.validate.src,
+      alt: PRODUCT_SCREENSHOTS.validate.alt,
+      cta: 'Open Validation workspace',
+      onClick: () => onNavigate('validate'),
     },
     {
-      title: 'Workspace CRM & Google Forms',
-      caption: 'Create intake forms directly in Google Drive, track pipeline deals in Kanban or table view, and export backups.',
-      meta: 'Workspace · Google sign-in',
-      image: '/src/assets/images/yc_demo_day_hall_1798292533079.jpg',
-      alt: 'Clean timber auditorium set up for startup presentations',
-      cta: 'Open Workspace',
-      onClick: () => onNavigate('workspace'),
+      title: 'Decision journal & snapshots',
+      caption: 'Lock original assumptions, log what changed with review dates, and preserve immutable earlier snapshots.',
+      meta: 'Actual app · Decision journal',
+      image: PRODUCT_SCREENSHOTS.decisions.src,
+      alt: PRODUCT_SCREENSHOTS.decisions.alt,
+      cta: 'Open Decision journal',
+      onClick: () => onNavigate('decisions'),
     },
   ];
 
@@ -100,7 +112,7 @@ export function ProductPreviewSection({
             Real screens and an example research report
           </h2>
           <p className="text-sm sm:text-[15px] text-[#43504C] leading-relaxed">
-            Inspect a sample decision brief, explore the active screens, or try the live Fit Engine and 18-milestone Operating Guide directly below.
+            Inspect a sample decision brief, explore the active screens, or try the live Fit Engine and 19-milestone Operating Guide directly below.
           </p>
         </div>
 
@@ -161,13 +173,12 @@ export function ProductPreviewSection({
                     Export HTML Report
                   </button>
                 </div>
-                <div className="lg:col-span-4 relative min-h-[180px] border-t lg:border-t-0 lg:border-l border-[#DCE2DC] bg-[#EAECE5]">
+                <div className="lg:col-span-4 relative min-h-[180px] border-t lg:border-t-0 lg:border-l border-[#DCE2DC] bg-[#F7F6F1]">
                   <img
-                    src={EDITORIAL_MEDIA.reportsPreview.src}
-                    alt={EDITORIAL_MEDIA.reportsPreview.alt}
+                    src={PRODUCT_SCREENSHOTS.decisions.src}
+                    alt={PRODUCT_SCREENSHOTS.decisions.alt}
                     loading="lazy"
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-cover object-left-top"
                   />
                 </div>
               </div>
@@ -237,12 +248,12 @@ export function ProductPreviewSection({
                   className="border border-[#DCE2DC] rounded-xl bg-white overflow-hidden flex flex-col justify-between"
                 >
                   <div>
-                    <div className="relative aspect-[16/10] bg-[#16191F] overflow-hidden">
+                    <div className="relative aspect-[16/10] bg-[#F7F6F1] border-b border-[#DCE2DC] overflow-hidden">
                       <img
                         src={card.image}
                         alt={card.alt}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover"
+                        loading="lazy"
+                        className="w-full h-full object-cover object-top"
                       />
                     </div>
                     <div className="p-5 space-y-2">

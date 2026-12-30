@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "savedAt": 1798654151,
+  "state": {
+    "subscriptions": {},
+    "customerToUid": {},
+    "processedEvents": {},
+    "auditEvents": [
+      {
+        "eventId": "sig_invalid",
+        "type": "webhook.signature_failed",
+        "outcome": "rejected",
+        "summary": "Missing webhook signature header.",
+        "occurredAt": 1798654151
+      },
+      {
+        "eventId": "sig_invalid",
+        "type": "webhook.signature_failed",
+        "outcome": "rejected",
+        "summary": "Webhook timestamp is outside the allowed tolerance window.",
+        "occurredAt": 1798639447
+      },
+      {
+        "eventId": "sig_invalid",
+        "type": "webhook.signature_failed",
+        "outcome": "rejected",
+        "summary": "Missing webhook signature header.",
+        "occurredAt": 1798639025
+      }
+    ]
+  },
+  "hmac": "80e286316c42a7dae9fc2eae5e1562ca4c2cb8b57216d80c6ad90fc482b26159"
+}

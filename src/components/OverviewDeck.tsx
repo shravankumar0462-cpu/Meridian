@@ -20,6 +20,11 @@ import { ProductPreviewSection } from './ProductPreviewSection';
 import { FreeResourcesJourneySection } from './FreeResourcesJourneySection';
 import { EditorialFigure } from './EditorialFigure';
 import { EDITORIAL_MEDIA } from '../utils/editorialMedia';
+import {
+  PRODUCT_SCREENSHOTS,
+  PRODUCT_SCREENSHOT_LIST,
+  type ProductScreenshotId,
+} from '../utils/productScreenshots';
 import { EASE_FLUID, RevealSection } from './MotionPrimitives';
 
 const PROBLEM_POINTS = [
@@ -48,42 +53,34 @@ const PROBLEM_POINTS = [
 const WORKFLOW_STEPS = [
   {
     step: '01',
-    title: 'Discover',
-    summary: 'Browse 67 structured startup tracks, curated case studies, and live Hacker News discussions.',
-    target: 'pulse' as const,
-    cta: 'Open Founder Pulse',
-    image: EDITORIAL_MEDIA.workflowDiscover,
+    title: 'Find & organise',
+    summary: 'Browse 67 structured opportunities, inspect source dates and evidence strength, and keep a focused shortlist.',
+    target: 'discover' as const,
+    cta: 'Open Research library',
+    image: PRODUCT_SCREENSHOTS.discover,
   },
   {
     step: '02',
-    title: 'Evaluate',
-    summary: 'Model rough capital, match tracks with the Fit Engine, and label every claim as source, estimate, assumption, or unknown.',
-    target: 'walkthrough' as const,
-    cta: 'See example walkthrough',
-    image: EDITORIAL_MEDIA.workflowEvaluate,
+    title: 'Test & validate',
+    summary: 'Separate sourced facts from assumptions, collect buyer input with Google Forms, and run dated experiments.',
+    target: 'validate' as const,
+    cta: 'Validate an idea',
+    image: PRODUCT_SCREENSHOTS.validate,
   },
   {
     step: '03',
-    title: 'Validate',
-    summary: 'Run structured Google Forms intake, test assumptions with buyers, and track qualified leads in your CRM pipeline.',
-    target: 'workspace' as const,
-    cta: 'Open Workspace',
-    image: EDITORIAL_MEDIA.workflowValidate,
-  },
-  {
-    step: '04',
-    title: 'Execute',
-    summary: 'Work through the 18-milestone Operating Guide, log dated decisions, and export a shareable HTML research report.',
-    target: 'preview' as const,
-    cta: 'Preview guide & report',
-    image: EDITORIAL_MEDIA.workflowExecute,
+    title: 'Learn & decide',
+    summary: 'Follow the 19-milestone Operating Guide, log what changed with review dates, and export shareable HTML briefs.',
+    target: 'decisions' as const,
+    cta: 'Open Decision journal',
+    image: PRODUCT_SCREENSHOTS.decisions,
   },
 ] as const;
 
 const FAQ_ITEMS = [
   {
     q: 'How is my workspace data kept private?',
-    a: 'Signed-in workspace records — CRM deals, decision logs, saved Google Forms references, workflow rules, and organization settings — are isolated per authenticated Google account under strict ownership rules. Browser-only notes (such as bookmarks and draft checklists) stay local to your device unless synced.',
+    a: 'Signed-in workspace records — CRM deals, decision logs, saved Google Forms references, workflow rules, and organization settings — are isolated per authenticated account under strict server-enforced ownership rules. Browser-only notes (such as bookmarks and draft checklists) stay local to your device unless synced.',
   },
   {
     q: 'Where do the startup ideas, market figures, and news come from?',
@@ -91,22 +88,22 @@ const FAQ_ITEMS = [
   },
   {
     q: 'What are the current limitations of this release?',
-    a: 'No live payment processor is connected yet (plan configuration creates non-billing quote summaries only). Team workspaces are currently single-account rather than multi-seat RBAC organizations, and Operating Guide progress saves locally in the browser.',
+    a: 'Live card processing is not enabled in this preview deployment (selecting a paid plan creates a non-billing quote summary only, while server-side entitlement checks govern active paid plans when billing is enabled). Browser drafts such as Operating Guide checkmarks stay local unless synced via backup or account sync.',
   },
   {
     q: 'How does cancellation work?',
-    a: 'Because no cards are billed in this release, you can switch back to the Free Preview tier or stop using a saved plan configuration at any time with zero charge or lock-in. You can export CSV, HTML, or JSON backups whenever you like.',
+    a: 'When live billing is active, cancelling stops future renewals while preserving paid access through the end of the current billing period, and refunds revoke access immediately. In this preview deployment, no cards are charged and you can export JSON, CSV, or HTML backups whenever you like.',
   },
   {
     q: 'How does billing work right now?',
-    a: 'Meridian clearly separates what is free from paid plan blueprints (Starter, Growth, Enterprise). Selecting a paid tier saves your preferred tier configuration and generates an approval-ready HTML quote without collecting card details.',
+    a: 'Meridian clearly separates Free Preview features from paid tiers (Starter, Growth, Enterprise). Entitlements are checked on the server — never unlocked from a browser message alone — and in preview deployments without payment keys, plan selection creates an approval-ready HTML quote without collecting card details.',
   },
 ] as const;
 
 const FREE_ITEMS = [
   'Starter startup library tracks (#01–#06)',
   'Interactive Founder Fit Engine & 30-day plan',
-  '18-milestone Operating Guide checklist',
+  '19-milestone Operating Guide checklist',
   'Founder Pulse feed & live Hacker News updates',
   'Sample research report viewer & HTML download',
   '2 strategy advisor prompts in preview',
@@ -167,42 +164,47 @@ export function OverviewDeck({
 }: Props) {
   const [billingCycle, setBillingCycle] = useState<BillingCycle>('annual');
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
+  const [heroShotId, setHeroShotId] = useState<ProductScreenshotId>('dashboard');
+  const activeHeroShot = PRODUCT_SCREENSHOTS[heroShotId];
 
   const handleWorkflowClick = (target: (typeof WORKFLOW_STEPS)[number]['target']) => {
-    if (target === 'walkthrough') {
-      document.getElementById('decision-walkthrough')?.scrollIntoView({ behavior: 'smooth' });
-    } else if (target === 'preview') {
-      document.getElementById('product-preview')?.scrollIntoView({ behavior: 'smooth' });
-    } else {
-      onNavigate(target);
-    }
+    onNavigate(target);
   };
 
   return (
     <div className="space-y-16 sm:space-y-20 pb-16 bg-transparent">
-      {/* 1. Hero — Light Warm-Ivory Editorial Split */}
-      <section id="hero" className="max-w-[1200px] mx-auto px-5 sm:px-6 pt-2">
-        <div className="rounded-2xl border border-[#DCE2DC] bg-white overflow-hidden">
-          <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
-            <motion.div
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.24, ease: EASE_FLUID }}
-              className="lg:col-span-6 p-7 sm:p-10 flex flex-col justify-between gap-7"
-            >
-              <div className="space-y-4">
-                <p className="text-xs font-medium tracking-wide text-[#8A562B]">
-                  Research-to-decision workspace for founders and small teams
-                </p>
-                <h1 className="text-4xl sm:text-5xl leading-[1.08] text-[#172321] [text-wrap:balance]">
-                  Turn scattered startup research into documented decisions
-                </h1>
-                <p className="text-[15px] sm:text-base text-[#43504C] leading-relaxed max-w-[54ch]">
-                  Meridian gives founders and small teams one calm, structured place to evaluate ideas, separate sources from assumptions, validate with real buyers, and document why you chose to build, narrow, or stop.
-                </p>
-              </div>
-              <div className="space-y-4">
+      {/* 1. Hero — Warm-Ivory Editorial Header + Real Application Product Showcase */}
+      <section id="hero" className="max-w-[1200px] mx-auto px-5 sm:px-6 pt-2 space-y-5">
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.24, ease: EASE_FLUID }}
+          className="rounded-2xl border border-[#DCE2DC] bg-white p-7 sm:p-10"
+        >
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-end">
+            <div className="lg:col-span-7 space-y-3.5">
+              <p className="text-xs font-medium tracking-wide text-[#8A562B]">
+                Research, evidence and execution for founders
+              </p>
+              <h2 className="font-display text-[32px] sm:text-[44px] leading-[1.08] text-[#172321] [text-wrap:balance]">
+                Make better business decisions by connecting research, evidence and execution
+              </h2>
+            </div>
+
+            <div className="lg:col-span-5 space-y-5">
+              <p className="text-[15px] text-[#43504C] leading-relaxed">
+                One calm, structured workspace to find and organise promising opportunities, test whether an opportunity is real, and preserve what you learned and what you decided to do next.
+              </p>
+              <div className="space-y-2.5">
                 <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('validate')}
+                    className="btn-shimmer h-11 px-6 rounded-xl bg-[#24786A] hover:bg-[#1C6055] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+                  >
+                    Validate an Idea
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
                   <button
                     type="button"
                     onClick={() =>
@@ -210,60 +212,108 @@ export function OverviewDeck({
                         .getElementById('decision-walkthrough')
                         ?.scrollIntoView({ behavior: 'smooth' })
                     }
-                    className="btn-shimmer h-11 px-6 rounded-xl bg-[#24786A] hover:bg-[#1C6055] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
-                  >
-                    See How a Decision Is Made
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('workspace')}
                     className="h-11 px-5 rounded-xl border border-[#C6CFC7] bg-white hover:bg-[#F2F3ED] text-[#172321] text-sm font-semibold inline-flex items-center justify-center transition-colors whitespace-nowrap"
                   >
-                    Start Your First Workspace
+                    See How a Decision Is Made
                   </button>
                 </div>
                 <p className="text-xs text-[#68736F]">
                   Free preview included · No credit card collected · Independent tool, not affiliated with Y Combinator
                 </p>
               </div>
-            </motion.div>
-
-            <div className="lg:col-span-6 relative min-h-[260px] lg:min-h-[360px] border-t lg:border-t-0 lg:border-l border-[#DCE2DC] bg-[#EAECE5]">
-              <img
-                src={EDITORIAL_MEDIA.decisionLedger.src}
-                alt={EDITORIAL_MEDIA.decisionLedger.alt}
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover object-center"
-              />
             </div>
           </div>
-        </div>
+        </motion.div>
 
-        {/* Signature Three-Part Combination */}
+        {/* Main Visual Asset — Actual Running Application Screenshot */}
+        <figure className="rounded-2xl border border-[#DCE2DC] bg-white overflow-hidden shadow-[0_18px_48px_-28px_rgba(23,35,33,0.22)]">
+          <div className="px-4 sm:px-5 py-3 border-b border-[#DCE2DC] bg-[#F2F3ED] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div
+              role="tablist"
+              aria-label="Actual application views"
+              className="flex items-center gap-1 overflow-x-auto max-w-full"
+            >
+              {PRODUCT_SCREENSHOT_LIST.map((shot) => {
+                const selected = shot.id === heroShotId;
+                return (
+                  <button
+                    key={shot.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    onClick={() => setHeroShotId(shot.id)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
+                      selected
+                        ? 'bg-white text-[#172321] border border-[#DCE2DC] shadow-2xs'
+                        : 'text-[#43504C] hover:text-[#172321] border border-transparent'
+                    }`}
+                  >
+                    {shot.tabLabel}
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (activeHeroShot.target === 'overview') {
+                  document.getElementById('next-actions')?.scrollIntoView({ behavior: 'smooth' });
+                } else {
+                  onNavigate(activeHeroShot.target);
+                }
+              }}
+              className="text-xs font-semibold text-[#24786A] hover:text-[#1C6055] inline-flex items-center gap-1.5 whitespace-nowrap self-start sm:self-auto"
+            >
+              {activeHeroShot.ctaLabel}
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="bg-[#F7F6F1] border-b border-[#DCE2DC] overflow-hidden">
+            <img
+              key={activeHeroShot.id}
+              src={activeHeroShot.src}
+              alt={activeHeroShot.alt}
+              className="w-full h-auto block aspect-[16/10] object-cover object-top"
+            />
+          </div>
+
+          <figcaption className="px-4 sm:px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#68736F] bg-white">
+            <span>
+              <strong className="font-medium text-[#172321]">{activeHeroShot.title}:</strong>{' '}
+              {activeHeroShot.caption}
+            </span>
+            <span className="font-mono text-[11px] text-[#68736F] whitespace-nowrap shrink-0">
+              Actual app capture · Local preview
+            </span>
+          </figcaption>
+        </figure>
+
+        {/* Three Core Release Promises */}
         <div
-          aria-label="Meridian signature workflow"
+          aria-label="Meridian core release focus"
           className="mt-4 grid grid-cols-1 md:grid-cols-3 rounded-2xl border border-[#DCE2DC] bg-white divide-y md:divide-y-0 md:divide-x divide-[#DCE2DC] overflow-hidden"
         >
           {[
             {
-              index: '01',
-              title: 'Source-linked research',
-              body: 'Inspect the source, date, evidence status, and unresolved unknowns behind every claim.',
-              action: 'Open Validation workspace',
+              index: '01 · Opportunities',
+              title: 'Find and organise opportunities',
+              body: 'Shortlist promising ideas, inspect source dates, and spot stale briefs before committing time.',
+              action: 'Open Research library',
+              target: 'discover' as const,
+            },
+            {
+              index: '02 · Validation',
+              title: 'Test whether an opportunity is real',
+              body: 'Separate sourced facts from assumptions and convert risky bets into dated buyer tests.',
+              action: 'Validate an idea',
               target: 'validate' as const,
             },
             {
-              index: '02',
-              title: 'Validation experiments',
-              body: 'Convert risky assumptions into dated buyer tests, recorded observations, and clear outcomes.',
-              action: 'Open Experiments',
-              target: 'experiments' as const,
-            },
-            {
-              index: '03',
-              title: 'Decision history',
-              body: 'Preserve the original assumption, what changed, evidence available, and the rationale behind each call.',
+              index: '03 · Decisions',
+              title: 'Preserve what you learned and decided',
+              body: 'Record what changed, the evidence available, review dates, and the rationale behind each call.',
               action: 'Open Decision journal',
               target: 'decisions' as const,
             },
@@ -276,9 +326,9 @@ export function OverviewDeck({
             >
               <div className="space-y-1.5">
                 <div className="text-[11px] font-mono text-[#8A562B]">
-                  Signature pillar {pillar.index}
+                  {pillar.index}
                 </div>
-                <h2 className="text-lg font-medium text-[#172321]">{pillar.title}</h2>
+                <h3 className="text-lg font-medium text-[#172321]">{pillar.title}</h3>
                 <p className="text-xs sm:text-[13px] text-[#43504C] leading-relaxed">
                   {pillar.body}
                 </p>
@@ -346,40 +396,39 @@ export function OverviewDeck({
         </section>
       </RevealSection>
 
-      {/* 3. The Workflow: Discover -> Evaluate -> Validate -> Execute */}
+      {/* 3. The Three-Part Loop: Find -> Test -> Decide */}
       <RevealSection>
         <section
           id="workflow"
           aria-labelledby="workflow-heading"
-          className="scroll-mt-24 max-w-[1200px] mx-auto px-6 space-y-8"
+          className="scroll-mt-24 max-w-[1200px] mx-auto px-5 sm:px-6 space-y-8"
         >
           <div className="space-y-2 max-w-2xl">
-            <p className="text-xs font-medium text-[#24786A]">The workflow</p>
+            <p className="text-xs font-medium text-[#24786A]">Three core jobs</p>
             <h2
               id="workflow-heading"
               className="text-2xl sm:text-4xl font-semibold tracking-tight text-[#172321] [text-wrap:balance]"
             >
-              Discover → Evaluate → Validate → Execute
+              Find. Test. Decide.
             </h2>
             <p className="text-sm sm:text-[15px] text-[#43504C] leading-relaxed">
-              Four clear stages keep every idea anchored to evidence before you commit engineering time or team budget.
+              The first public release focuses on three connected workflows so every idea you pursue stays tied to evidence and clear reasoning.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {WORKFLOW_STEPS.map((item) => (
               <article
                 key={item.step}
-                className="lg:col-span-3 rounded-2xl border border-[#DCE2DC] bg-white overflow-hidden flex flex-col justify-between card-lift"
+                className="rounded-2xl border border-[#DCE2DC] bg-white overflow-hidden flex flex-col justify-between card-lift"
               >
                 <div>
-                  <div className="relative aspect-[16/10] bg-[#EAECE5] border-b border-[#DCE2DC] overflow-hidden">
+                  <div className="relative aspect-[16/10] bg-[#F7F6F1] border-b border-[#DCE2DC] overflow-hidden">
                     <img
                       src={item.image.src}
                       alt={item.image.alt}
                       loading="lazy"
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
+                      className="w-full h-full object-cover object-top"
                     />
                   </div>
                   <div className="p-6 space-y-2">
@@ -522,7 +571,7 @@ export function OverviewDeck({
                     Test one narrow wedge before writing months of code
                   </h3>
                   <p className="text-sm text-[#43504C] leading-relaxed">
-                    Replace scattered idea lists with a single validation loop. Shortlist a realistic track, list your riskiest assumptions, collect interview responses via Google Forms, and check off the 18 execution milestones step by step.
+                    Replace scattered idea lists with a single validation loop. Shortlist a realistic track, list your riskiest assumptions, collect interview responses via Google Forms, and check off the 19 execution milestones step by step.
                   </p>
                   <ul className="space-y-2.5 pt-2 text-xs sm:text-[13px] text-[#364440]">
                     {[
@@ -626,7 +675,7 @@ export function OverviewDeck({
                 What is free and what is planned as paid
               </h2>
               <p className="text-sm text-[#43504C] leading-relaxed">
-                Start free with zero card required. No live payment processor is connected in this release — paid plan selections generate non-billing configuration quotes only.
+                Start free with zero card required. Server-side entitlement checks govern paid access, and preview deployments without live payment keys generate internal configuration quotes only.
               </p>
             </div>
 
@@ -711,7 +760,7 @@ export function OverviewDeck({
                       </div>
                       {featured && (
                         <span className="text-[11px] font-mono font-semibold text-[#24786A] shrink-0">
-                          Quote sample
+                          For active teams
                         </span>
                       )}
                     </div>
@@ -781,7 +830,7 @@ export function OverviewDeck({
             <div className="lg:col-span-8 p-6 flex items-center">
               <p className="text-xs sm:text-[13px] text-[#43504C] leading-relaxed">
                 <strong className="text-[#172321] font-semibold">Transparent billing note:</strong>{' '}
-                Live card billing is not connected in this release. Paid tiers represent the intended subscription blueprint and export internal HTML quote documents only.
+                Live card billing is not enabled in this preview deployment. Paid tiers define server-verified subscription entitlements with clear renewal, cancellation, and refund terms, and export internal HTML quote documents only here.
               </p>
             </div>
           </div>

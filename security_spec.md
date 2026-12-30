@@ -13,6 +13,8 @@
 10. `WorkspaceSettings` only permits document ID `org` and enforces valid `orgSlug` regex (`^[a-z0-9\-]+$`), `planTier`, `billingCycle`, and bounded `seatCount` (1..5000).
 11. Verified owners may delete their own `/users/{userId}/profile/info` and `/users/{userId}/settings/org` documents to complete full account and data deletion.
 12. Collaborative `/teams/{teamId}` workspaces are strictly isolated: zero public reads, bounded `memberUids` list (`1..20` entries, always containing `ownerId`), owner-only member management and team deletion, and master-gate membership checks on every `/teams/{teamId}/notes/{noteId}` operation.
+13. Client writes to `/users/{userId}/settings/org` can never self-upgrade `planTier` (`planTier == 'free'` on create; immutable on update). Server-verified entitlements live behind verified API routes and the read-only `/users/{userId}/entitlement/current` mirror (`allow create, update, delete: if false;`).
+14. Subscription changes only occur after HMAC-SHA256 webhook signature verification within a 5-minute replay window, duplicate-event deduplication by `event.id`, out-of-order rejection by `event.created`, and server-side price-ID mapping.
 
 ## 2. Dirty Dozen Payloads (Must All Be Denied)
 1. Unauthenticated read of `/users/u1/profile/info`.
@@ -35,4 +37,9 @@
 18. Adding a 21st member to `/teams/{teamId}` or removing `ownerId` from `memberUids`.
 19. Creating a `/teams/{teamId}/notes/{noteId}` note as a non-member or with spoofed `authorId`.
 20. Calling `GET /api/auth/session` or `POST /api/gemini/form-questions` without a valid verified Firebase ID token.
+21. Creating `/users/u1/settings/org` with `planTier: 'enterprise'` or updating `planTier` from `'free'` to `'starter'`.
+22. Writing any document to `/users/u1/entitlement/current` from a client SDK.
+23. Calling `POST /api/billing/webhook` without a valid HMAC-SHA256 `Stripe-Signature` header or with a stale timestamp (>5 min).
+24. Replaying a duplicate webhook `event.id` or sending an older out-of-order `event.created` to resurrect a refunded subscription.
+
 

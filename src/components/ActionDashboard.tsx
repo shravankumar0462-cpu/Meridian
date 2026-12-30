@@ -12,7 +12,7 @@ import {
 import type { User } from 'firebase/auth';
 import { ALL_VENTURES, type VentureIdea } from '../data/ventures';
 import {
-  fetchFormsRegistry,
+  countUserForms,
   fetchUserDeals,
   fetchUserDecisions,
   type StoredDeal,
@@ -25,6 +25,7 @@ import {
   loadLastMatchInput,
   loadSavedPlaybookIds,
 } from '../utils/founderReport';
+import { emitLocalSyncNeeded } from '../utils/cloudSync';
 import {
   buildActiveProjects,
   getPendingDecisions,
@@ -94,13 +95,13 @@ export function ActionDashboard({
     Promise.all([
       fetchUserDeals(user.uid).catch(() => [] as StoredDeal[]),
       fetchUserDecisions(user.uid).catch(() => [] as StoredDecision[]),
-      fetchFormsRegistry(user.uid).catch(() => []),
+      countUserForms(user.uid).catch(() => 0),
     ])
-      .then(([loadedDeals, loadedDecisions, loadedForms]) => {
+      .then(([loadedDeals, loadedDecisions, totalForms]) => {
         if (!active) return;
         setDeals(loadedDeals);
         setDecisions(loadedDecisions);
-        setFormsCount(loadedForms.length);
+        setFormsCount(totalForms);
       })
       .finally(() => {
         if (active) setLoadingCloud(false);
@@ -158,9 +159,11 @@ export function ActionDashboard({
     [decisions]
   );
 
+  const journalEntries = useMemo(() => loadJournalEntries(), []);
+
   const journalDue = useMemo(
-    () => getDecisionsDueForReview(loadJournalEntries(), undefined, 3),
-    []
+    () => getDecisionsDueForReview(journalEntries, undefined, 3),
+    [journalEntries]
   );
 
   const handleToggleExperiment = (taskId: string) => {
@@ -170,6 +173,7 @@ export function ActionDashboard({
         : deduplicateTaskIds([...prev, taskId]);
       try {
         window.localStorage.setItem(PLAYBOOK_STORAGE_KEY, JSON.stringify(next));
+        emitLocalSyncNeeded();
       } catch {
         // Ignore storage error
       }
@@ -235,6 +239,57 @@ export function ActionDashboard({
         </div>
       </div>
 
+      {/* Three Core Release Pillars — Real Live Counts */}
+      <div
+        aria-label="Three core workflows"
+        className="grid grid-cols-1 md:grid-cols-3 rounded-2xl border border-[#DCE2DC] bg-white divide-y md:divide-y-0 md:divide-x divide-[#DCE2DC] overflow-hidden"
+      >
+        {[
+          {
+            label: '01 · Opportunities',
+            value: `${watchlist.length} saved`,
+            detail: `${needsReview.length} due for review`,
+            cta: 'Open library',
+            target: 'discover' as const,
+          },
+          {
+            label: '02 · Validation',
+            value: `${trackedDue.length} tests due`,
+            detail: `${completedTaskIds.length}/19 steps complete`,
+            cta: 'Open experiments',
+            target: 'experiments' as const,
+          },
+          {
+            label: '03 · Decisions',
+            value: `${decisions.length + journalEntries.length} logged`,
+            detail: `${journalDue.length} due for review`,
+            cta: 'Open journal',
+            target: 'decisions' as const,
+          },
+        ].map((item) => (
+          <button
+            key={item.label}
+            type="button"
+            onClick={() => onNavigate(item.target)}
+            className="group text-left px-5 py-4 hover:bg-[#FAFAF7] transition-colors flex items-center justify-between gap-4"
+          >
+            <div className="min-w-0 space-y-0.5">
+              <div className="text-[11px] font-mono text-[#8A562B]">{item.label}</div>
+              <div className="text-base font-semibold font-mono tabular-nums text-[#172321]">
+                {item.value}
+              </div>
+              <div className="text-[11px] text-[#68736F] font-mono tabular-nums">
+                {item.detail}
+              </div>
+            </div>
+            <span className="text-xs font-semibold text-[#24786A] group-hover:text-[#1C6055] inline-flex items-center gap-1 shrink-0 whitespace-nowrap">
+              {item.cta}
+              <ArrowRight className="w-3.5 h-3.5" />
+            </span>
+          </button>
+        ))}
+      </div>
+
       {/* 1. Current projects & real status + clear next action */}
       <div className="border border-[#DCE2DC] rounded-2xl bg-white overflow-hidden">
         <div className="px-5 py-4 border-b border-[#DCE2DC] flex items-center justify-between gap-3">
@@ -290,7 +345,7 @@ export function ActionDashboard({
                   <tr key={project.id} className="hover:bg-[#F2F3ED] dark:hover:bg-[#141925]">
                     <td className="py-3.5 px-5 font-semibold text-[#172321]">
                       {project.title}
-                      <span className="ml-2 font-mono text-[10px] font-normal text-[#68736F]">
+                      <span className="ml-2 font-mono text-[11px] font-normal text-[#68736F]">
                         {project.source === 'crm'
                           ? 'CRM'
                           : project.source === 'saved'
@@ -335,7 +390,7 @@ export function ActionDashboard({
               <span className="text-[11px] font-mono tabular-nums text-[#68736F]">
                 {trackedDue.length > 0
                   ? `${trackedDue.length} active`
-                  : `${completedTaskIds.length}/18 done`}
+                  : `${completedTaskIds.length}/19 done`}
               </span>
             </div>
 
@@ -350,7 +405,7 @@ export function ActionDashboard({
                           {exp.title}
                         </span>
                         <span
-                          className={`text-[10px] font-mono shrink-0 ${
+                          className={`text-[11px] font-mono shrink-0 ${
                             dueState === 'overdue'
                               ? 'text-red-600 font-semibold'
                               : dueState === 'due-soon'
@@ -373,7 +428,7 @@ export function ActionDashboard({
               </ul>
             ) : dueExperiments.length === 0 ? (
               <p className="text-xs text-[#68736F]">
-                All 18 validation milestones are checked off. Export your summary inside Reports.
+                All 19 validation milestones are checked off. Export your summary inside Reports.
               </p>
             ) : (
               <ul className="divide-y divide-[#EAECE5]">
@@ -406,7 +461,7 @@ export function ActionDashboard({
           <button
             type="button"
             onClick={() => onNavigate('experiments')}
-            className="text-xs font-semibold text-[#172321] hover:text-[#24786A] inline-flex items-center gap-1 self-start transition-colors"
+            className="min-h-[32px] py-1.5 text-xs font-semibold text-[#172321] hover:text-[#24786A] inline-flex items-center gap-1 self-start transition-colors"
           >
             Open experiment tracker
             <ArrowRight className="w-3.5 h-3.5" />
@@ -439,7 +494,7 @@ export function ActionDashboard({
                           {dec.title}
                         </span>
                         <span
-                          className={`text-[10px] font-mono shrink-0 ${
+                          className={`text-[11px] font-mono shrink-0 ${
                             due === 'overdue'
                               ? 'text-red-600 font-semibold'
                               : due === 'due-soon'
@@ -480,7 +535,7 @@ export function ActionDashboard({
                   <li key={dec.id} className="py-3 first:pt-0 last:pb-0 space-y-0.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-[#172321]">{dec.title}</span>
-                      <span className="text-[10px] font-mono text-[#8A562B] dark:text-[#FBBF24]">
+                      <span className="text-[11px] font-mono text-[#8A562B] dark:text-[#FBBF24]">
                         Pending
                       </span>
                     </div>
@@ -494,7 +549,7 @@ export function ActionDashboard({
           <button
             type="button"
             onClick={() => onNavigate('decisions')}
-            className="text-xs font-semibold text-[#172321] hover:text-[#24786A] inline-flex items-center gap-1 self-start transition-colors"
+            className="min-h-[32px] py-1.5 text-xs font-semibold text-[#172321] hover:text-[#24786A] inline-flex items-center gap-1 self-start transition-colors"
           >
             Open Decision journal
             <ArrowRight className="w-3.5 h-3.5" />
@@ -550,7 +605,7 @@ export function ActionDashboard({
                       <button
                         type="button"
                         onClick={() => onToggleWatchlist(opp.id)}
-                        className="text-[11px] text-[#68736F] hover:text-[#172321] shrink-0"
+                        className="min-h-[32px] px-2 py-1 text-[11px] text-[#68736F] hover:text-[#172321] shrink-0"
                       >
                         Remove
                       </button>
@@ -564,7 +619,7 @@ export function ActionDashboard({
           <button
             type="button"
             onClick={() => onNavigate('discover')}
-            className="text-xs font-semibold text-[#172321] hover:text-[#24786A] inline-flex items-center gap-1 self-start transition-colors"
+            className="min-h-[32px] py-1.5 text-xs font-semibold text-[#172321] hover:text-[#24786A] inline-flex items-center gap-1 self-start transition-colors"
           >
             Browse Research library
             <ArrowRight className="w-3.5 h-3.5" />
@@ -608,7 +663,7 @@ export function ActionDashboard({
                     <button
                       type="button"
                       onClick={() => handleMarkReviewed(rec.id)}
-                      className="text-[11px] font-medium text-[#172321] hover:text-[#24786A] underline underline-offset-2 shrink-0"
+                      className="min-h-[32px] px-1.5 py-1 text-[11px] font-medium text-[#172321] hover:text-[#24786A] underline underline-offset-2 shrink-0"
                     >
                       Mark reviewed
                     </button>
@@ -621,7 +676,7 @@ export function ActionDashboard({
           <button
             type="button"
             onClick={() => onNavigate('discover')}
-            className="text-xs font-semibold text-[#172321] hover:text-[#24786A] inline-flex items-center gap-1 self-start transition-colors"
+            className="min-h-[32px] py-1.5 text-xs font-semibold text-[#172321] hover:text-[#24786A] inline-flex items-center gap-1 self-start transition-colors"
           >
             Inspect stale briefs
             <ArrowRight className="w-3.5 h-3.5" />

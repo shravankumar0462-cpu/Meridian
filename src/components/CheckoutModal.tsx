@@ -53,6 +53,7 @@ interface Props {
     workEmail: string;
     paymentMethod: string;
     orderRef?: string;
+    eligibilityConfirmed: boolean;
   }) => Promise<void>;
   onRevertToFree?: () => void;
   onSignIn?: () => Promise<void>;
@@ -91,6 +92,7 @@ export function CheckoutModal({
   const [orgName, setOrgName] = useState(orgNameDefault);
   const [workEmail, setWorkEmail] = useState(userEmail ?? '');
   const [poNumber, setPoNumber] = useState('');
+  const [eligibilityConfirmed, setEligibilityConfirmed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [orderRecord, setOrderRecord] = useState<BillingOrderRecord | null>(null);
   const [copiedRef, setCopiedRef] = useState(false);
@@ -105,6 +107,7 @@ export function CheckoutModal({
     setOrgName(orgNameDefault || 'Meridian Workspace');
     setWorkEmail(userEmail ?? '');
     setPoNumber('');
+    setEligibilityConfirmed(false);
     setOrderRecord(null);
     setCopiedRef(false);
     setFormError(null);
@@ -162,6 +165,12 @@ export function CheckoutModal({
       setFormError('Enter a valid work email address or leave blank.');
       return;
     }
+    if (!eligibilityConfirmed) {
+      setFormError(
+        'Confirm age, identity, and parent or guardian eligibility requirements before saving this quote or starting checkout.'
+      );
+      return;
+    }
     setFormError(null);
     setSubmitting(true);
     try {
@@ -179,6 +188,7 @@ export function CheckoutModal({
         workEmail: workEmail.trim(),
         paymentMethod: methodLabel,
         orderRef,
+        eligibilityConfirmed: true,
       });
 
       const saved: BillingOrderRecord = {
@@ -193,7 +203,7 @@ export function CheckoutModal({
         promoCode: quote.promoApplied?.code,
         totalDueUsd: quote.totalDueUsd,
         isCustom: quote.isCustom,
-        status: quote.isCustom ? 'Pending Quote' : 'Demo Quote',
+        status: 'Pending Quote',
         createdAt: new Date().toISOString(),
       };
       saveBillingOrder(saved);
@@ -301,13 +311,12 @@ export function CheckoutModal({
                         <span>Quote {orderRecord.orderRef}</span>
                       </div>
                       <h3 className="text-2xl sm:text-3xl font-semibold text-[#172321]">
-                        {orderRecord.planName} demo quote saved for {orderRecord.seatCount}{' '}
-                        {orderRecord.seatCount === 1 ? 'seat' : 'seats'}
+                        {orderRecord.planName} quote saved — pending payment verification
                       </h3>
                       <p className="text-sm text-[#43504C] leading-relaxed">
                         {isAuthenticated
-                          ? `No charge was made. Saved to "${orderRecord.orgName}" and logged in your Workspace Billing & Growth quotes history.`
-                          : `No charge was made. Saved locally for "${orderRecord.orgName}". Sign in with Google to sync workspace preferences across devices.`}
+                          ? `No charge was made and no paid features were unlocked. Paid access activates only after our server verifies a signed payment webhook for "${orderRecord.orgName}".`
+                          : `No charge was made and no paid features were unlocked. Saved locally for "${orderRecord.orgName}". Sign in to check server-verified subscription status.`}
                       </p>
                     </div>
 
@@ -334,8 +343,8 @@ export function CheckoutModal({
                       </div>
                       <div>
                         <div className="text-[#68736F]">Status</div>
-                        <div className="font-semibold text-emerald-700 mt-0.5">
-                          {orderRecord.status}
+                        <div className="font-semibold text-amber-800 mt-0.5">
+                          Pending verification · Free active
                         </div>
                       </div>
                     </div>
@@ -602,10 +611,30 @@ export function CheckoutModal({
                             </label>
                           )}
 
+                          <div className="rounded-lg border border-[#E6D5C3] bg-[#FBF6F0] p-3 space-y-2 mt-2">
+                            <div className="text-[11px] font-semibold text-[#5C3D1E]">
+                              Age, identity &amp; guardian eligibility
+                            </div>
+                            <label className="flex items-start gap-2.5 text-[11px] text-[#4A3219] leading-relaxed cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={eligibilityConfirmed}
+                                onChange={(e) => {
+                                  setEligibilityConfirmed(e.target.checked);
+                                  if (e.target.checked) setFormError(null);
+                                }}
+                                className="mt-0.5 rounded border-[#C6CFC7] accent-[#24786A] shrink-0"
+                              />
+                              <span>
+                                I confirm the account holder meets the provider&rsquo;s age and identity requirements, or that a parent or legal guardian is directly overseeing payment processing, contracts, customer money, business registration, and commercial ownership. I will not bypass age or identity checks.
+                              </span>
+                            </label>
+                          </div>
+
                           <p className="text-[11px] text-[#68736F] flex items-start gap-1.5 pt-1">
                             <ShieldCheck className="w-3.5 h-3.5 text-[#43504C] shrink-0 mt-0.5" />
                             <span>
-                              No live payment processor is connected in this release. Saving generates an internal demo quote reference only — no card details are collected or charged. Ready for the owner to wire Stripe (<span className="font-mono">STRIPE_SECRET_KEY</span>) server-side.
+                              No card details are collected or charged here. Saving this configuration records a pending quote on Free tier until a live payment processor confirms payment server-side via a signed webhook.
                             </span>
                           </p>
                         </div>
@@ -708,9 +737,15 @@ export function CheckoutModal({
                             )}
                           </div>
                         </div>
-                        <p className="text-[11px] text-[#68736F]">
-                          No auto-renewal · No trial conversion · Non-billing quote only
-                        </p>
+                        <div className="rounded-lg border border-[#DCE2DC] bg-white p-3 space-y-1 text-[11px] text-[#43504C] leading-relaxed mt-2">
+                          <div className="font-semibold text-[#172321]">Renewal, cancellation &amp; refund terms</div>
+                          <p>
+                            Monthly renews every 30 days; annual every 12 months. Cancel anytime and keep paid access through the end of your paid term. Full refund available within 14 days of your initial charge. Failed renewals get a 3-day grace period before returning to Free Preview.
+                          </p>
+                          <p className="text-[#68736F]">
+                            Commercial accounts must follow each provider&rsquo;s age and identity rules and involve a parent or guardian when required. Saving a quote here never unlocks paid features or charges a card.
+                          </p>
+                        </div>
                       </div>
                     </div>
 
@@ -753,7 +788,7 @@ export function CheckoutModal({
                               ? 'Saving Quote…'
                               : quote.isCustom
                               ? 'Save Custom Quote'
-                              : 'Save Tier & Generate Quote'}
+                              : 'Save Quote (No Charge)'}
                           </button>
                         </div>
                       )}

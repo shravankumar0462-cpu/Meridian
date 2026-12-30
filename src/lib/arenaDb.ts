@@ -1,8 +1,10 @@
 import {
   collection,
   doc,
+  documentId,
   getDoc,
   getDocs,
+  increment,
   limit,
   onSnapshot,
   orderBy,
@@ -89,7 +91,12 @@ export function subscribeArenaProfiles(
   onError?: (err: unknown) => void
 ) {
   const path = 'arenaProfiles';
-  const q = query(collection(db, path), orderBy('weeklyPoints', 'desc'), limit(50));
+  const q = query(
+    collection(db, path),
+    orderBy('weeklyPoints', 'desc'),
+    orderBy(documentId(), 'desc'),
+    limit(50)
+  );
   return onSnapshot(
     q,
     (snap) => {
@@ -125,7 +132,12 @@ export function subscribeArenaActivity(
   onError?: (err: unknown) => void
 ) {
   const path = 'arenaActivity';
-  const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(25));
+  const q = query(
+    collection(db, path),
+    orderBy('createdAt', 'desc'),
+    orderBy(documentId(), 'desc'),
+    limit(25)
+  );
   return onSnapshot(
     q,
     (snap) => {
@@ -156,7 +168,12 @@ export function subscribeCommunityIdeas(
   onError?: (err: unknown) => void
 ) {
   const path = 'communityIdeas';
-  const q = query(collection(db, path), orderBy('upvotesCount', 'desc'), limit(40));
+  const q = query(
+    collection(db, path),
+    orderBy('upvotesCount', 'desc'),
+    orderBy(documentId(), 'desc'),
+    limit(40)
+  );
   return onSnapshot(
     q,
     (snap) => {
@@ -298,29 +315,50 @@ export async function syncArenaProfile(
   const path = `arenaProfiles/${uid}`;
   const ref = doc(db, 'arenaProfiles', uid);
   try {
-    await setDoc(ref, {
-      uid,
-      displayName: (profile.displayName || 'Founder').trim().slice(0, 80),
-      handle: (profile.handle || '@founder').trim().slice(0, 50),
-      studio: (profile.studio || 'Meridian Studio').trim().slice(0, 80),
-      tierLabel: profile.tierLabel,
-      credits: Math.max(0, Math.min(25000, Math.round(profile.credits))),
-      tracksHeld: Math.max(0, Math.min(100, Math.round(profile.tracksHeld))),
-      portfolioValue: Math.max(0, Math.min(500000, Math.round(profile.portfolioValue))),
-      stealsWon: Math.max(0, Math.min(10000, Math.round(profile.stealsWon))),
-      ideasSubmitted: Math.max(0, Math.min(1000, Math.round(profile.ideasSubmitted))),
-      weeklyPoints: Math.max(0, Math.min(500000, Math.round(profile.weeklyPoints))),
-      ...(profile.streakDays !== undefined
-        ? { streakDays: Math.max(0, Math.min(3650, Math.round(profile.streakDays))) }
-        : {}),
-      ...(profile.longestStreak !== undefined
-        ? { longestStreak: Math.max(0, Math.min(3650, Math.round(profile.longestStreak))) }
-        : {}),
-      ...(profile.lastCheckInDay
-        ? { lastCheckInDay: profile.lastCheckInDay.slice(0, 10) }
-        : {}),
-      updatedAt: serverTimestamp(),
-    });
+    const existingSnap = await getDoc(ref);
+    if (existingSnap.exists()) {
+      const ex = existingSnap.data();
+      const existingCredits = Math.max(0, Math.min(25000, Math.round(Number(ex.credits ?? 0))));
+      const clampedCredits = Math.min(existingCredits, Math.max(0, Math.min(25000, Math.round(profile.credits))));
+      const keepStreak = profile.streakDays ?? (typeof ex.streakDays === 'number' ? ex.streakDays : undefined);
+      const keepLongest = profile.longestStreak ?? (typeof ex.longestStreak === 'number' ? ex.longestStreak : undefined);
+      const keepDay = profile.lastCheckInDay ?? (typeof ex.lastCheckInDay === 'string' ? ex.lastCheckInDay : undefined);
+      await setDoc(ref, {
+        uid,
+        displayName: (profile.displayName || 'Founder').trim().slice(0, 80),
+        handle: (profile.handle || '@founder').trim().slice(0, 50),
+        studio: (profile.studio || 'Meridian Studio').trim().slice(0, 80),
+        tierLabel: profile.tierLabel,
+        credits: clampedCredits,
+        tracksHeld: Math.max(0, Math.min(100, Math.round(profile.tracksHeld))),
+        portfolioValue: Math.max(0, Math.min(500000, Math.round(profile.portfolioValue))),
+        stealsWon: Math.max(0, Math.min(10000, Math.round(profile.stealsWon))),
+        ideasSubmitted: Math.max(0, Math.min(1000, Math.round(profile.ideasSubmitted))),
+        weeklyPoints: Math.max(0, Math.min(500000, Math.round(profile.weeklyPoints))),
+        ...(keepStreak !== undefined ? { streakDays: Math.max(0, Math.min(3650, Math.round(keepStreak))) } : {}),
+        ...(keepLongest !== undefined ? { longestStreak: Math.max(0, Math.min(3650, Math.round(keepLongest))) } : {}),
+        ...(keepDay ? { lastCheckInDay: keepDay.slice(0, 10) } : {}),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        uid,
+        displayName: (profile.displayName || 'Founder').trim().slice(0, 80),
+        handle: (profile.handle || '@founder').trim().slice(0, 50),
+        studio: (profile.studio || 'Meridian Studio').trim().slice(0, 80),
+        tierLabel: profile.tierLabel,
+        credits: Math.max(0, Math.min(500, Math.round(profile.credits))),
+        tracksHeld: Math.max(0, Math.min(1, Math.round(profile.tracksHeld))),
+        portfolioValue: Math.max(0, Math.min(500000, Math.round(profile.portfolioValue))),
+        stealsWon: 0,
+        ideasSubmitted: Math.max(0, Math.min(1000, Math.round(profile.ideasSubmitted))),
+        weeklyPoints: Math.max(0, Math.min(500000, Math.round(profile.weeklyPoints))),
+        ...(profile.streakDays !== undefined ? { streakDays: Math.max(0, Math.min(1, Math.round(profile.streakDays))) } : {}),
+        ...(profile.longestStreak !== undefined ? { longestStreak: Math.max(0, Math.min(1, Math.round(profile.longestStreak))) } : {}),
+        ...(profile.lastCheckInDay ? { lastCheckInDay: profile.lastCheckInDay.slice(0, 10) } : {}),
+        updatedAt: serverTimestamp(),
+      });
+    }
   } catch (err) {
     console.warn('Arena profile sync failed:', err instanceof Error ? err.message : err);
     throw err;
@@ -751,35 +789,36 @@ export async function toggleArenaItemUpvote(params: {
 }) {
   const voterRef = doc(db, 'arenaVotes', params.itemId, 'voters', params.uid);
   const countRef = doc(db, 'arenaVoteCounts', params.itemId);
-  const countSnap = await getDoc(countRef);
-  const batch = writeBatch(db);
 
-  if (params.currentlyVoted) {
-    batch.delete(voterRef);
-    const current = countSnap.exists() ? Math.max(1, Number(countSnap.data().count ?? 1)) : 1;
-    batch.update(countRef, {
-      count: current - 1,
-      updatedAt: serverTimestamp(),
-    });
-  } else {
-    batch.set(voterRef, {
-      voterId: params.uid,
-      createdAt: serverTimestamp(),
-    });
-    if (countSnap.exists()) {
-      batch.update(countRef, {
-        count: Number(countSnap.data().count ?? 0) + 1,
-        updatedAt: serverTimestamp(),
-      });
+  await runTransaction(db, async (tx) => {
+    const countSnap = await tx.get(countRef);
+    if (params.currentlyVoted) {
+      tx.delete(voterRef);
+      if (countSnap.exists() && Number(countSnap.data().count ?? 0) > 0) {
+        tx.update(countRef, {
+          count: increment(-1),
+          updatedAt: serverTimestamp(),
+        });
+      }
     } else {
-      batch.set(countRef, {
-        itemId: params.itemId,
-        count: 1,
-        updatedAt: serverTimestamp(),
+      tx.set(voterRef, {
+        voterId: params.uid,
+        createdAt: serverTimestamp(),
       });
+      if (countSnap.exists()) {
+        tx.update(countRef, {
+          count: increment(1),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        tx.set(countRef, {
+          itemId: params.itemId,
+          count: 1,
+          updatedAt: serverTimestamp(),
+        });
+      }
     }
-  }
-  await batch.commit();
+  });
   if (!params.currentlyVoted) {
     await postArenaActivity({
       actorId: params.uid,
@@ -811,6 +850,12 @@ export async function createCommunityIdea(params: {
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+    await setDoc(doc(db, 'communityIdeas', res.id, 'votes', params.uid), {
+      voterId: params.uid,
+      createdAt: serverTimestamp(),
+    }).catch(() => {
+      // Non-fatal marker write
+    });
     await postArenaActivity({
       actorId: params.uid,
       actorName: params.authorName,
@@ -830,14 +875,11 @@ export async function toggleCommunityIdeaUpvote(params: {
 }) {
   const ideaRef = doc(db, 'communityIdeas', params.ideaId);
   const voterRef = doc(db, 'communityIdeas', params.ideaId, 'votes', params.uid);
-  const ideaSnap = await getDoc(ideaRef);
-  if (!ideaSnap.exists()) return;
-  const current = Math.max(0, Number(ideaSnap.data().upvotesCount ?? 0));
   const batch = writeBatch(db);
   if (params.currentlyVoted) {
     batch.delete(voterRef);
     batch.update(ideaRef, {
-      upvotesCount: Math.max(0, current - 1),
+      upvotesCount: increment(-1),
       updatedAt: serverTimestamp(),
     });
   } else {
@@ -846,7 +888,7 @@ export async function toggleCommunityIdeaUpvote(params: {
       createdAt: serverTimestamp(),
     });
     batch.update(ideaRef, {
-      upvotesCount: current + 1,
+      upvotesCount: increment(1),
       updatedAt: serverTimestamp(),
     });
   }
@@ -879,7 +921,12 @@ export function subscribeCommunityPosts(
   onError?: (err: unknown) => void
 ) {
   const path = 'communityPosts';
-  const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(40));
+  const q = query(
+    collection(db, path),
+    orderBy('createdAt', 'desc'),
+    orderBy(documentId(), 'desc'),
+    limit(40)
+  );
   return onSnapshot(
     q,
     (snap) => {
@@ -954,6 +1001,12 @@ export async function createCommunityPost(params: {
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+    await setDoc(doc(db, 'communityPosts', res.id, 'likes', params.uid), {
+      voterId: params.uid,
+      createdAt: serverTimestamp(),
+    }).catch(() => {
+      // Non-fatal marker write
+    });
     await postArenaActivity({
       actorId: params.uid,
       actorName: params.authorName,
@@ -973,14 +1026,11 @@ export async function toggleCommunityPostLike(params: {
 }) {
   const postRef = doc(db, 'communityPosts', params.postId);
   const likeRef = doc(db, 'communityPosts', params.postId, 'likes', params.uid);
-  const snap = await getDoc(postRef);
-  if (!snap.exists()) return;
-  const current = Math.max(0, Number(snap.data().likesCount ?? 0));
   const batch = writeBatch(db);
   if (params.currentlyLiked) {
     batch.delete(likeRef);
     batch.update(postRef, {
-      likesCount: Math.max(0, current - 1),
+      likesCount: increment(-1),
       updatedAt: serverTimestamp(),
     });
   } else {
@@ -989,7 +1039,7 @@ export async function toggleCommunityPostLike(params: {
       createdAt: serverTimestamp(),
     });
     batch.update(postRef, {
-      likesCount: current + 1,
+      likesCount: increment(1),
       updatedAt: serverTimestamp(),
     });
   }
@@ -1017,6 +1067,7 @@ export function subscribePostReplies(
   const q = query(
     collection(db, 'communityPosts', postId, 'replies'),
     orderBy('createdAt', 'asc'),
+    orderBy(documentId(), 'asc'),
     limit(40)
   );
   return onSnapshot(

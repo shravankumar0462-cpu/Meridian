@@ -1,5 +1,6 @@
 import {
   doc,
+  documentId,
   getDocs,
   setDoc,
   updateDoc,
@@ -7,9 +8,14 @@ import {
   collection,
   query,
   where,
+  orderBy,
   limit,
+  startAfter,
+  writeBatch,
   serverTimestamp,
   addDoc,
+  type DocumentData,
+  type QueryDocumentSnapshot,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import { sanitizeOrgSlug } from '../utils/saas';
@@ -109,45 +115,91 @@ export async function updateCloudTeamMembers(
 
 export async function deleteCloudTeam(teamId: string): Promise<void> {
   const notesPath = `teams/${teamId}/notes`;
+  const teamRef = doc(db, 'teams', teamId);
+  let deletedTeamInBatch = false;
   try {
-    const snap = await getDocs(query(collection(db, notesPath), limit(50)));
-    for (const d of snap.docs) {
-      await deleteDoc(doc(db, 'teams', teamId, 'notes', d.id));
+    while (true) {
+      const snap = await getDocs(query(collection(db, notesPath), orderBy(documentId()), limit(50)));
+      if (snap.empty) break;
+      const batch = writeBatch(db);
+      for (const d of snap.docs) {
+        batch.delete(doc(db, 'teams', teamId, 'notes', d.id));
+      }
+      if (snap.docs.length < 50) {
+        batch.delete(teamRef);
+        deletedTeamInBatch = true;
+      }
+      await batch.commit();
+      if (snap.docs.length < 50) break;
     }
-  } catch {
-    // Proceed to delete team doc; owner rule checks parent
-  }
-  const path = `teams/${teamId}`;
-  try {
-    await deleteDoc(doc(db, 'teams', teamId));
   } catch (err) {
-    handleFirestoreError(err, OperationType.DELETE, path);
+    handleFirestoreError(err, OperationType.DELETE, notesPath);
+  }
+  if (!deletedTeamInBatch) {
+    const path = `teams/${teamId}`;
+    try {
+      await deleteDoc(teamRef);
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, path);
+    }
+  }
+}
+
+export interface TeamNotesPage {
+  items: CloudTeamReviewNote[];
+  nextCursor: QueryDocumentSnapshot<DocumentData> | null;
+  hasMore: boolean;
+}
+
+function mapTeamNoteDoc(
+  teamId: string,
+  d: QueryDocumentSnapshot<DocumentData>
+): CloudTeamReviewNote {
+  const data = d.data();
+  const ts = data.createdAt;
+  return {
+    id: d.id,
+    teamId: String(data.teamId ?? teamId),
+    authorId: String(data.authorId ?? ''),
+    authorName: String(data.authorName ?? 'Member'),
+    title: String(data.title ?? ''),
+    body: String(data.body ?? ''),
+    category: (data.category ?? 'research') as CloudTeamReviewNote['category'],
+    createdAtMs: ts && typeof ts.toMillis === 'function' ? ts.toMillis() : 0,
+  };
+}
+
+export async function fetchTeamNotesPage(
+  teamId: string,
+  pageSize = 25,
+  cursor?: QueryDocumentSnapshot<DocumentData> | null
+): Promise<TeamNotesPage> {
+  const path = `teams/${teamId}/notes`;
+  const bounded = Math.max(1, Math.min(49, Math.floor(pageSize)));
+  try {
+    const q = query(
+      collection(db, path),
+      orderBy('createdAt', 'desc'),
+      orderBy(documentId(), 'desc'),
+      ...(cursor ? [startAfter(cursor)] : []),
+      limit(bounded + 1)
+    );
+    const snap = await getDocs(q);
+    const hasMore = snap.docs.length > bounded;
+    const pageDocs = hasMore ? snap.docs.slice(0, bounded) : snap.docs;
+    return {
+      items: pageDocs.map((d) => mapTeamNoteDoc(teamId, d)),
+      nextCursor: pageDocs.length > 0 ? pageDocs[pageDocs.length - 1] : null,
+      hasMore,
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
   }
 }
 
 export async function fetchTeamNotes(teamId: string): Promise<CloudTeamReviewNote[]> {
-  const path = `teams/${teamId}/notes`;
-  try {
-    const snap = await getDocs(query(collection(db, path), limit(50)));
-    return snap.docs
-      .map((d) => {
-        const data = d.data();
-        const ts = data.createdAt;
-        return {
-          id: d.id,
-          teamId: String(data.teamId ?? teamId),
-          authorId: String(data.authorId ?? ''),
-          authorName: String(data.authorName ?? 'Member'),
-          title: String(data.title ?? ''),
-          body: String(data.body ?? ''),
-          category: (data.category ?? 'research') as CloudTeamReviewNote['category'],
-          createdAtMs: ts && typeof ts.toMillis === 'function' ? ts.toMillis() : 0,
-        };
-      })
-      .sort((a, b) => b.createdAtMs - a.createdAtMs);
-  } catch (err) {
-    handleFirestoreError(err, OperationType.LIST, path);
-  }
+  const page = await fetchTeamNotesPage(teamId, 25);
+  return page.items;
 }
 
 export async function createTeamNote(

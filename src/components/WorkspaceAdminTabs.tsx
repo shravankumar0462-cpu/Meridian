@@ -235,10 +235,19 @@ export function AutomationsTab({
 
 interface ActivityTabProps {
   events: StoredActivityEvent[];
+  hasMore?: boolean;
+  loadingMore?: boolean;
+  onLoadMore?: () => void;
   onDelete: (event: StoredActivityEvent) => void;
 }
 
-export function ActivityTab({ events, onDelete }: ActivityTabProps) {
+export function ActivityTab({
+  events,
+  hasMore = false,
+  loadingMore = false,
+  onLoadMore,
+  onDelete,
+}: ActivityTabProps) {
   const [areaFilter, setAreaFilter] = useState<StoredActivityEvent['area'] | 'all'>('all');
   const filtered = areaFilter === 'all' ? events : events.filter((e) => e.area === areaFilter);
 
@@ -296,6 +305,19 @@ export function ActivityTab({ events, onDelete }: ActivityTabProps) {
               </button>
             </div>
           ))}
+        </div>
+      )}
+
+      {hasMore && onLoadMore && (
+        <div className="pt-2 flex justify-center">
+          <button
+            type="button"
+            onClick={onLoadMore}
+            disabled={loadingMore}
+            className="px-4 py-2 rounded-lg border border-[#C6CFC7] bg-white hover:bg-[#F2F3ED] text-xs font-medium text-[#172321] disabled:opacity-60 transition-colors"
+          >
+            {loadingMore ? 'Loading older activity…' : 'Load older activity'}
+          </button>
         </div>
       )}
     </div>
@@ -451,9 +473,9 @@ export function OrgSettingsTab({ settings, onSave, onExportBackup }: OrgSettings
         <div className="lg:col-span-6 rounded-xl border border-[#DCE2DC] bg-white p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-[#172321]">Plan Preference</h2>
+              <h2 className="text-base font-semibold text-[#172321]">Plan Quote Preference</h2>
               <p className="text-xs text-[#68736F] mt-0.5">
-                Saved to your account. External payment checkout is disabled in this preview.
+                Budgeting preference only. Paid access activates strictly after verified payment webhook confirmation.
               </p>
             </div>
             <div className="flex items-center gap-1 p-1 rounded-lg bg-[#F2F3ED] border border-[#DCE2DC]">

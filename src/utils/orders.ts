@@ -139,7 +139,7 @@ export function buildOrderReceiptHtml(order: BillingOrderRecord): string {
       </tr>
     </tbody>
   </table>
-  <p class="note">Internal configuration quote only — no payment processor is connected and no card was charged. Ready for buyer Stripe integration (<span style="font-family:ui-monospace,monospace;">STRIPE_SECRET_KEY</span>).</p>
+  <p class="note">Configuration quote only — no payment processor is active for this quote and no card was charged. Paid features unlock only after server-verified payment confirmation. Renewals, cancellations, and 14-day refund terms are managed in Workspace Settings → Billing. Accounts involving payment processing, contracts, customer money, business registration, or commercial ownership must meet the relevant provider’s age and identity requirements and involve a parent or legal guardian where required.</p>
 </body>
 </html>`;
 }

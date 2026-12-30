@@ -114,6 +114,7 @@ export function ShareReportBuilder({ onOpenReport }: Props) {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <input
             type="text"
+            aria-label="Report title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Report title"
@@ -121,6 +122,7 @@ export function ShareReportBuilder({ onOpenReport }: Props) {
           />
           <input
             type="text"
+            aria-label="Documented verdict"
             value={summaryVerdict}
             onChange={(e) => setSummaryVerdict(e.target.value)}
             placeholder="Documented verdict"
@@ -130,6 +132,7 @@ export function ShareReportBuilder({ onOpenReport }: Props) {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <input
             type="text"
+            aria-label="Short public summary"
             value={subtitle}
             onChange={(e) => setSubtitle(e.target.value)}
             placeholder="Short public summary"
@@ -137,6 +140,7 @@ export function ShareReportBuilder({ onOpenReport }: Props) {
           />
           <input
             type="text"
+            aria-label="Next review gate"
             value={nextGate}
             onChange={(e) => setNextGate(e.target.value)}
             placeholder="Next review gate"
