@@ -222,7 +222,7 @@ export function buildArenaBadgeDataUrl(payload: ArenaRankCardPayload): string | 
   ctx.fillStyle = '#CBD5E1';
   ctx.font = '400 24px "Inter", system-ui, sans-serif';
   ctx.fillText(
-    'Live multi-user YC startup track bidding, steals, weekly drops & builder streaks.',
+    'Independent founder research, validation & decision workspace · Not affiliated with YC.',
     72,
     316
   );

@@ -26,6 +26,13 @@ export function ShareReportBuilder({ onOpenReport }: Props) {
   const [includeDecisions, setIncludeDecisions] = useState(true);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const liveSnapshot = collectWorkspaceSnapshot();
+  const claimsCount = Object.values(liveSnapshot.data.validationWorkspaces).reduce(
+    (sum, ws) => sum + Math.min(6, ws.problemCustomer.claims.length) + Math.min(6, ws.marketClaims.length),
+    0
+  );
+  const experimentsCount = Math.min(10, liveSnapshot.data.experiments.length);
+  const decisionsCount = Math.min(8, liveSnapshot.data.decisionJournal.length);
 
   const buildCurrent = (): ShareableReportPayload => {
     const snapshot = collectWorkspaceSnapshot();
@@ -156,7 +163,7 @@ export function ShareReportBuilder({ onOpenReport }: Props) {
               onChange={(e) => setIncludeClaims(e.target.checked)}
               className="accent-[#24786A]"
             />
-            Source-linked claims
+            Source-linked claims ({claimsCount})
           </label>
           <label className="inline-flex items-center gap-1.5 cursor-pointer">
             <input
@@ -165,7 +172,7 @@ export function ShareReportBuilder({ onOpenReport }: Props) {
               onChange={(e) => setIncludeExperiments(e.target.checked)}
               className="accent-[#24786A]"
             />
-            Experiment outcomes
+            Experiment outcomes ({experimentsCount})
           </label>
           <label className="inline-flex items-center gap-1.5 cursor-pointer">
             <input
@@ -174,9 +181,14 @@ export function ShareReportBuilder({ onOpenReport }: Props) {
               onChange={(e) => setIncludeDecisions(e.target.checked)}
               className="accent-[#24786A]"
             />
-            Decision summaries
+            Decision summaries ({decisionsCount})
           </label>
         </div>
+        {includeClaims && claimsCount === 0 && (
+          <p className="text-[11px] text-[#8A562B]">
+            No edited validation claims are saved in this browser yet — edit or classify a claim in Validate an idea to include it here, or inspect the complete public example report on the left.
+          </p>
+        )}
 
         <div className="rounded-xl border border-[#C5DDD7] bg-[#E6F1EE]/60 px-3.5 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#1C6055]">
           <span className="inline-flex items-center gap-1 font-semibold">

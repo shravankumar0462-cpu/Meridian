@@ -43,6 +43,10 @@ import { clearLocalWorkspaceData } from '../lib/firebase';
 import { FREE_RESOURCES, downloadFreeResource } from '../utils/freeResources';
 import { ShareReportBuilder } from './ShareReportBuilder';
 import type { ShareableReportPayload } from '../utils/shareableReport';
+import { DemoDataBanner } from './DemoDataBanner';
+import { isExampleExperiment } from '../utils/experimentTracker';
+import { isExampleDecision } from '../utils/decisionJournal';
+import { DEMO_DATA_SHORT_TAG } from '../utils/demoWorkspace';
 
 interface Props {
   isAuthenticated: boolean;
@@ -81,6 +85,14 @@ export function ReportsView({
   );
   const sampleReport = useMemo(() => getSampleResearchReport(), []);
   const snapshot = useMemo(() => collectWorkspaceSnapshot(), [backupVersion]);
+  const demoExperimentCount = useMemo(
+    () => snapshot.data.experiments.filter((item) => isExampleExperiment(item)).length,
+    [snapshot.data.experiments]
+  );
+  const demoDecisionCount = useMemo(
+    () => snapshot.data.decisionJournal.filter((item) => isExampleDecision(item)).length,
+    [snapshot.data.decisionJournal]
+  );
 
   const flash = (id: string) => {
     setDownloadedId(id);
@@ -328,12 +340,22 @@ export function ReportsView({
             <div className="mt-1 text-base font-mono font-semibold text-[#172321] tabular-nums">
               {snapshot.counts.experiments}
             </div>
+            {demoExperimentCount > 0 && (
+              <div className="mt-0.5 text-[10px] font-mono text-[#8A562B] dark:text-amber-300">
+                {demoExperimentCount} {DEMO_DATA_SHORT_TAG}
+              </div>
+            )}
           </div>
           <div className="rounded-xl border border-[#DCE2DC] bg-[#F7F6F1] p-3">
             <div className="text-[11px] text-[#68736F]">Decisions</div>
             <div className="mt-1 text-base font-mono font-semibold text-[#172321] tabular-nums">
               {snapshot.counts.decisions}
             </div>
+            {demoDecisionCount > 0 && (
+              <div className="mt-0.5 text-[10px] font-mono text-[#8A562B] dark:text-amber-300">
+                {demoDecisionCount} {DEMO_DATA_SHORT_TAG}
+              </div>
+            )}
           </div>
           <div className="rounded-xl border border-[#DCE2DC] bg-[#F7F6F1] p-3">
             <div className="text-[11px] text-[#68736F]">Milestones</div>
@@ -561,6 +583,11 @@ export function ReportsView({
           </button>
         </div>
 
+        <DemoDataBanner
+          compact
+          detail="Pre-Submission Permit Checker findings, interview counts, and revenue estimates below are illustrative scenario records only."
+        />
+
         <div className="overflow-x-auto border-t border-[#DCE2DC] pt-4">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
@@ -609,7 +636,7 @@ export function ReportsView({
               <FileSpreadsheet className="w-4 h-4 text-[#24786A]" />
               <h3 className="text-xl text-[#172321]">Startup Library CSV</h3>
               <p className="text-xs text-[#43504C] leading-relaxed">
-                Export all 67 tracks, illustrative market sizes, and your current allocation sliders in formula-safe CSV format.
+                Export all 67 opportunity briefs, illustrative market sizes, and your current allocation sliders in formula-safe CSV format.
               </p>
             </div>
           </div>

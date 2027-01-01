@@ -282,12 +282,15 @@ export function getAccessToken(): string | null {
   return cachedAccessToken;
 }
 
+const PRESERVED_DEVICE_KEYS = new Set(['meridian_theme_v1']);
+export const LAST_OWNER_UID_KEY = 'meridian_last_owner_uid_v1';
+
 export function clearLocalWorkspaceData(): number {
   if (typeof window === 'undefined' || !window.localStorage) return 0;
   const keysToRemove: string[] = [];
   for (let i = 0; i < window.localStorage.length; i += 1) {
     const key = window.localStorage.key(i);
-    if (key && key.startsWith('meridian_')) {
+    if (key && key.startsWith('meridian_') && !PRESERVED_DEVICE_KEYS.has(key)) {
       keysToRemove.push(key);
     }
   }

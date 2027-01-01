@@ -2,11 +2,12 @@ import type { StoredDeal, StoredDecision } from '../lib/firebase';
 import { STARTUP_PLAYBOOK_STAGES } from './playbook';
 import type { PrimaryNavId } from './navigation';
 import type { ResearchOpportunityRecord } from './researchLibrary';
+import { DEMO_PROJECT } from './demoWorkspace';
 
 export interface ActiveProjectRow {
   id: string;
   title: string;
-  source: 'crm' | 'saved' | 'match';
+  source: 'crm' | 'saved' | 'match' | 'demo';
   statusLabel: string;
   nextAction: string;
   targetNav: PrimaryNavId;
@@ -60,6 +61,7 @@ export function buildActiveProjects(input: {
   formsCount: number;
   savedOpportunities: readonly ResearchOpportunityRecord[];
   matchedVenture?: { number: number; title: string } | null;
+  includeDemoProject?: boolean;
 }): ActiveProjectRow[] {
   const rows: ActiveProjectRow[] = [];
 
@@ -107,6 +109,10 @@ export function buildActiveProjects(input: {
       targetNav: 'experiments',
       ventureNumber: input.matchedVenture.number,
     });
+  }
+
+  if (rows.length === 0 && input.includeDemoProject) {
+    rows.push({ ...DEMO_PROJECT });
   }
 
   return rows;

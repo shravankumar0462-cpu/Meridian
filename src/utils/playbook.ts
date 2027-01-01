@@ -131,9 +131,9 @@ export const STARTUP_PLAYBOOK_STAGES: PlaybookStage[] = [
     tasks: [
       { id: 'r-1', label: 'Define your single North Star weekly active outcome metric' },
       { id: 'r-2', label: 'Check in weekly with churned or inactive trial users' },
-      { id: 'r-3', label: 'Claim your track in Arena and log weekly progress streaks' },
+      { id: 'r-3', label: 'Review weekly evidence updates and log progress check-ins' },
     ],
-    actionLabel: 'Check In & Arena',
+    actionLabel: 'Open Workspace',
     actionTarget: 'arena',
   },
   {
@@ -163,10 +163,10 @@ export const AUTOMATION_BLUEPRINTS: Array<{
 }> = [
   {
     id: 'auto-weekly-rfs',
-    name: 'Weekly YC Track Digest',
+    name: 'Weekly Opportunity Brief Digest',
     triggerLabel: 'Every Monday 09:00 UTC',
     outputLabel: 'Scored thesis summary + top 3 buyer wedges',
-    description: 'Summarizes new weekly drops against your saved focus area and sends a crisp executive brief.',
+    description: 'Summarizes updated opportunity briefs against your saved focus area into a crisp executive memo.',
     tierLabel: 'Starter+',
   },
   {

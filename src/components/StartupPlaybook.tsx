@@ -75,7 +75,7 @@ export function StartupPlaybook({ onAction }: Props) {
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-1.5 text-xs font-mono text-[#24786A]">
             <Compass className="w-3.5 h-3.5" />
-            YC-Inspired Operating Guide
+            19-Milestone Operating Guide
           </div>
           <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[#172321]">
             Step-by-step guide to building a winning startup

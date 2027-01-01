@@ -1,6 +1,6 @@
 {
   "name": "Meridian",
-  "description": "Meridian helps founders make better business decisions by connecting research, evidence and execution. Find and organise promising opportunities, test whether an opportunity is real, and preserve what you learned and decided next.",
+  "description": "Explore 67 opportunity briefs, validate ideas with dated evidence, and log decisions in one workspace. Independent tool, not affiliated with Y Combinator.",
   "requestFramePermissions": ["microphone"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

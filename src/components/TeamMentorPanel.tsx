@@ -232,16 +232,16 @@ export function TeamMentorPanel() {
             <div className="space-y-2">
               <div className="flex flex-wrap items-center gap-2 text-xs text-[#68736F]">
                 <span className="font-medium text-[#8A562B]">
-                  Collaborative workspaces &amp; mentor workflows
+                  Local-first preview · Multi-seat cloud sync planned
                 </span>
                 <span>·</span>
                 <span>{saveError ? 'Save issue' : `Saved locally · ${saveClock}`}</span>
               </div>
               <h2 className="text-2xl sm:text-3xl text-[#172321]">
-                Small team reviews &amp; cohort rubrics
+                Small team reviews &amp; mentor packets (local preview)
               </h2>
               <p className="text-sm text-[#43504C] leading-relaxed max-w-2xl">
-                Coordinate roles, leave review notes directly on Meridian&apos;s three signature pillars, and run structured mentor office-hour evaluations with portable Markdown packets.
+                Draft collaborator labels, review notes on Meridian&apos;s three pillars, and 12-point mentor evaluations saved on this device with Markdown export. Shared cloud accounts and role-based permissions are planned and not yet active.
               </p>
             </div>
 
@@ -346,7 +346,7 @@ export function TeamMentorPanel() {
             Local-first preview scope
           </div>
           <p className="text-[11px] text-[#43504C] leading-relaxed">
-            Records save on this device and export as Markdown packets for review. Live multi-seat cloud sync is planned for institutional plans.
+            Records save locally in this browser only and export as Markdown packets. Multi-seat cloud sync and RBAC roles are planned, not live today.
           </p>
         </div>
       </div>

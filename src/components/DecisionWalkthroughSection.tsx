@@ -13,6 +13,7 @@ import {
 import { EASE_FLUID } from './MotionPrimitives';
 import { EditorialFigure } from './EditorialFigure';
 import { EDITORIAL_MEDIA } from '../utils/editorialMedia';
+import { DemoDataBanner } from './DemoDataBanner';
 
 const FILTER_OPTIONS: Array<{ id: EvidenceKind | 'all'; label: string }> = [
   { id: 'all', label: 'All' },
@@ -84,6 +85,11 @@ export function DecisionWalkthroughSection() {
           Download Sample Report
         </button>
       </div>
+
+      <DemoDataBanner
+        compact
+        detail="Pre-Submission Permit Checker interview counts (11 of 14, 17 of 21, 8 packets) and pricing ranges below are illustrative scenario records only."
+      />
 
       {/* 4-Step Interactive Stage Rail */}
       <div

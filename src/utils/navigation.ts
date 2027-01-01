@@ -31,12 +31,12 @@ export const PRIMARY_NAV_ITEMS: readonly PrimaryNavItem[] = [
   {
     id: 'overview',
     label: 'Overview',
-    description: 'Home, workflow, decision walkthrough, pricing, and FAQ',
+    description: 'Home, workflow, decision walkthrough, preview pricing, and FAQ',
   },
   {
     id: 'discover',
     label: 'Discover opportunities',
-    description: 'Startup library, Founder Pulse, Arena, spatial map, and advisor',
+    description: '67 opportunity briefs, Founder Pulse, spatial map, and advisor',
   },
   {
     id: 'founder-fit',
@@ -46,12 +46,12 @@ export const PRIMARY_NAV_ITEMS: readonly PrimaryNavItem[] = [
   {
     id: 'validate',
     label: 'Validate an idea',
-    description: 'Google Forms intake and CRM customer discovery pipeline',
+    description: '8-section brief, local team review preview, Google Forms, and CRM',
   },
   {
     id: 'experiments',
     label: 'Experiments',
-    description: '19 validation milestones and repeatable workflow rules',
+    description: 'Dated test tracker, 19 validation milestones, and workflow rules',
   },
   {
     id: 'decisions',
@@ -66,7 +66,7 @@ export const PRIMARY_NAV_ITEMS: readonly PrimaryNavItem[] = [
   {
     id: 'settings',
     label: 'Settings and billing',
-    description: 'Organization settings, account privacy, and plan quotes',
+    description: 'Account privacy, data sync status, and preview plan quotes',
   },
 ] as const;
 
@@ -78,16 +78,37 @@ export const DISCOVER_SUB_TABS: ReadonlyArray<{ id: DiscoverSubTab; label: strin
   { id: 'advisor', label: 'Advisor' },
 ] as const;
 
+export type ValidateSubTab = 'workspace' | 'team' | 'forms' | 'crm';
+export type ExperimentsSubTab = 'tracker' | 'milestones' | 'rules';
+export type DecisionsSubTab = 'journal' | 'cloud';
+export type SettingsSubTab = 'settings' | 'billing';
+
 export interface ResolvedRoute {
   primary: PrimaryNavId;
   discoverTab?: DiscoverSubTab;
+  validateTab?: ValidateSubTab;
+  experimentsTab?: ExperimentsSubTab;
+  decisionsTab?: DecisionsSubTab;
+  settingsTab?: SettingsSubTab;
   workspaceTab?: 'forms' | 'crm' | 'decisions' | 'automations' | 'activity' | 'billing' | 'settings';
 }
 
-export function resolveRoute(raw: string | null | undefined): ResolvedRoute {
+export function resolveRoute(
+  raw: string | null | undefined,
+  rawTab?: string | null
+): ResolvedRoute {
   switch (raw) {
-    case 'discover':
-      return { primary: 'discover' };
+    case 'discover': {
+      const discoverTab =
+        rawTab === 'library' ||
+        rawTab === 'pulse' ||
+        rawTab === 'arena' ||
+        rawTab === 'orbital' ||
+        rawTab === 'advisor'
+          ? rawTab
+          : undefined;
+      return discoverTab ? { primary: 'discover', discoverTab } : { primary: 'discover' };
+    }
     case 'ventures':
       return { primary: 'discover', discoverTab: 'library' };
     case 'pulse':
@@ -100,24 +121,103 @@ export function resolveRoute(raw: string | null | undefined): ResolvedRoute {
       return { primary: 'discover', discoverTab: 'advisor' };
     case 'founder-fit':
       return { primary: 'founder-fit' };
-    case 'validate':
-      return { primary: 'validate', workspaceTab: 'forms' };
+    case 'validate': {
+      const validateTab =
+        rawTab === 'workspace' || rawTab === 'team' || rawTab === 'forms' || rawTab === 'crm'
+          ? rawTab
+          : undefined;
+      return {
+        primary: 'validate',
+        validateTab,
+        workspaceTab: validateTab === 'crm' ? 'crm' : 'forms',
+      };
+    }
     case 'workspace':
-      return { primary: 'validate', workspaceTab: 'forms' };
-    case 'experiments':
-      return { primary: 'experiments' };
-    case 'decisions':
-      return { primary: 'decisions', workspaceTab: 'decisions' };
+      return { primary: 'validate', validateTab: 'forms', workspaceTab: 'forms' };
+    case 'experiments': {
+      const experimentsTab =
+        rawTab === 'tracker' || rawTab === 'milestones' || rawTab === 'rules'
+          ? rawTab
+          : undefined;
+      return experimentsTab
+        ? { primary: 'experiments', experimentsTab }
+        : { primary: 'experiments' };
+    }
+    case 'decisions': {
+      const decisionsTab =
+        rawTab === 'journal' || rawTab === 'cloud' ? rawTab : undefined;
+      return decisionsTab
+        ? { primary: 'decisions', decisionsTab, workspaceTab: 'decisions' }
+        : { primary: 'decisions', workspaceTab: 'decisions' };
+    }
     case 'reports':
       return { primary: 'reports' };
-    case 'settings':
-      return { primary: 'settings', workspaceTab: 'settings' };
+    case 'settings': {
+      const settingsTab =
+        rawTab === 'billing' || rawTab === 'settings' ? rawTab : undefined;
+      return {
+        primary: 'settings',
+        settingsTab,
+        workspaceTab: settingsTab === 'billing' ? 'billing' : 'settings',
+      };
+    }
     case 'billing':
-      return { primary: 'settings', workspaceTab: 'billing' };
+      return { primary: 'settings', settingsTab: 'billing', workspaceTab: 'billing' };
     case 'overview':
     default:
       return { primary: 'overview' };
   }
+}
+
+export interface RouteUrlState {
+  primary: PrimaryNavId;
+  discoverTab?: DiscoverSubTab;
+  validateTab?: ValidateSubTab;
+  experimentsTab?: ExperimentsSubTab;
+  decisionsTab?: DecisionsSubTab;
+  settingsTab?: SettingsSubTab;
+  pulseTab?: string;
+}
+
+export function buildRouteUrl(state: RouteUrlState, baseSearch = ''): string {
+  const params = new URLSearchParams(baseSearch);
+  params.delete('checkout');
+
+  if (state.primary === 'overview') {
+    params.delete('view');
+    params.delete('tab');
+  } else {
+    params.set('view', state.primary);
+    let tab: string | undefined;
+    if (state.primary === 'discover') {
+      tab = state.discoverTab && state.discoverTab !== 'library' ? state.discoverTab : undefined;
+      if (state.discoverTab === 'pulse' && state.pulseTab && state.pulseTab !== 'for-you') {
+        params.set('feed', state.pulseTab);
+      } else {
+        params.delete('feed');
+      }
+    } else {
+      params.delete('feed');
+    }
+    if (state.primary === 'validate') {
+      tab = state.validateTab && state.validateTab !== 'workspace' ? state.validateTab : undefined;
+    } else if (state.primary === 'experiments') {
+      tab = state.experimentsTab && state.experimentsTab !== 'tracker' ? state.experimentsTab : undefined;
+    } else if (state.primary === 'decisions') {
+      tab = state.decisionsTab && state.decisionsTab !== 'journal' ? state.decisionsTab : undefined;
+    } else if (state.primary === 'settings') {
+      tab = state.settingsTab && state.settingsTab !== 'settings' ? state.settingsTab : undefined;
+    }
+
+    if (tab) {
+      params.set('tab', tab);
+    } else {
+      params.delete('tab');
+    }
+  }
+
+  const query = params.toString();
+  return query ? `/?${query}` : '/';
 }
 
 export function mapPrimaryToGuideView(primary: PrimaryNavId, discoverTab: DiscoverSubTab): LegacyViewId {

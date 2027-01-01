@@ -21,6 +21,7 @@ import {
   exportExperimentsCsv,
   filterExperiments,
   getDueState,
+  isExampleExperiment,
   loadTrackedExperiments,
   markExperimentOutcome,
   saveTrackedExperimentsSafe,
@@ -35,6 +36,8 @@ import {
   saveJournalEntriesSafe,
 } from '../utils/decisionJournal';
 import { formatSaveClock } from '../utils/workspaceBackup';
+import { DEMO_DATA_SHORT_TAG, DEMO_WORKSPACE_ISO } from '../utils/demoWorkspace';
+import { DemoDataBanner } from './DemoDataBanner';
 
 export function ExperimentTrackerView() {
   const [items, setItems] = useState<TrackedExperiment[]>(() => loadTrackedExperiments());
@@ -43,6 +46,7 @@ export function ExperimentTrackerView() {
 
   const [newTitle, setNewTitle] = useState('');
   const [newIdea, setNewIdea] = useState('');
+  const [newOwner, setNewOwner] = useState('');
   const [newHypothesis, setNewHypothesis] = useState('');
   const [newDueDate, setNewDueDate] = useState(() => addDaysIso(new Date().toISOString(), 7));
   const [newStatus, setNewStatus] = useState<TrackedExperimentStatus>('planned');
@@ -97,6 +101,10 @@ export function ExperimentTrackerView() {
   };
 
   const summary = useMemo(() => summarizeExperiments(items), [items]);
+  const exampleCount = useMemo(
+    () => items.filter((item) => isExampleExperiment(item)).length,
+    [items]
+  );
   const filtered = useMemo(
     () => filterExperiments(items, { query, status: statusFilter, dueFilter }),
     [items, query, statusFilter, dueFilter]
@@ -118,6 +126,7 @@ export function ExperimentTrackerView() {
     const created = createExperiment({
       title: newTitle,
       ideaLabel: newIdea,
+      owner: newOwner,
       hypothesis: newHypothesis,
       dueDate: newDueDate,
       status: newStatus,
@@ -126,6 +135,7 @@ export function ExperimentTrackerView() {
     setExpandedId(created.id);
     setNewTitle('');
     setNewIdea('');
+    setNewOwner('');
     setNewHypothesis('');
     setNewDueDate(addDaysIso(new Date().toISOString(), 7));
     setNewStatus('planned');
@@ -162,6 +172,12 @@ export function ExperimentTrackerView() {
 
   return (
     <div className="space-y-5">
+      {exampleCount > 0 && (
+        <DemoDataBanner
+          compact
+          detail={`Includes ${exampleCount} illustrative starter ${exampleCount === 1 ? 'test' : 'tests'} (tagged ${DEMO_DATA_SHORT_TAG}). Edit or delete them anytime as you add real customer experiments.`}
+        />
+      )}
       {/* Summary & Primary Action Bar */}
       <div className="rounded-xl border border-[#DCE2DC] bg-white p-4 sm:p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -222,7 +238,7 @@ export function ExperimentTrackerView() {
             className="rounded-lg border border-[#DCE2DC] bg-[#F2F3ED] p-4 space-y-3"
           >
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-              <div className="sm:col-span-5 space-y-1">
+              <div className="sm:col-span-4 space-y-1">
                 <label htmlFor="new-exp-title" className="block text-[11px] font-medium text-[#364440]">
                   Experiment name
                 </label>
@@ -236,16 +252,29 @@ export function ExperimentTrackerView() {
                   className="w-full h-9 px-3 rounded-lg border border-[#C6CFC7] bg-white text-xs text-[#172321] focus:outline-none focus:ring-2 focus:ring-[#24786A]/30"
                 />
               </div>
-              <div className="sm:col-span-3 space-y-1">
+              <div className="sm:col-span-2 space-y-1">
+                <label htmlFor="new-exp-owner" className="block text-[11px] font-medium text-[#364440]">
+                  Owner
+                </label>
+                <input
+                  id="new-exp-owner"
+                  type="text"
+                  value={newOwner}
+                  onChange={(e) => setNewOwner(e.target.value)}
+                  placeholder="e.g. Alex"
+                  className="w-full h-9 px-3 rounded-lg border border-[#C6CFC7] bg-white text-xs text-[#172321]"
+                />
+              </div>
+              <div className="sm:col-span-2 space-y-1">
                 <label htmlFor="new-exp-idea" className="block text-[11px] font-medium text-[#364440]">
-                  Idea / project (optional)
+                  Idea / project
                 </label>
                 <input
                   id="new-exp-idea"
                   type="text"
                   value={newIdea}
                   onChange={(e) => setNewIdea(e.target.value)}
-                  placeholder="e.g. Collaborative AI Workspaces"
+                  placeholder="Optional"
                   className="w-full h-9 px-3 rounded-lg border border-[#C6CFC7] bg-white text-xs text-[#172321]"
                 />
               </div>
@@ -283,14 +312,14 @@ export function ExperimentTrackerView() {
             <div className="flex flex-col sm:flex-row sm:items-end gap-3">
               <div className="flex-1 space-y-1">
                 <label htmlFor="new-exp-hyp" className="block text-[11px] font-medium text-[#364440]">
-                  Hypothesis / success threshold
+                  Success criteria / hypothesis
                 </label>
                 <input
                   id="new-exp-hyp"
                   type="text"
                   value={newHypothesis}
                   onChange={(e) => setNewHypothesis(e.target.value)}
-                  placeholder="What result proves or disproves this assumption?"
+                  placeholder="What measurable result proves or disproves this assumption?"
                   className="w-full h-9 px-3 rounded-lg border border-[#C6CFC7] bg-white text-xs text-[#172321]"
                 />
               </div>
@@ -374,7 +403,11 @@ export function ExperimentTrackerView() {
           <div className="divide-y divide-[#EAECE5]">
             {filtered.map((item) => {
               const isOpen = expandedId === item.id;
-              const dueState = getDueState(item.dueDate, item.status);
+              const dueState = getDueState(
+                item.dueDate,
+                item.status,
+                isExampleExperiment(item) ? DEMO_WORKSPACE_ISO : undefined
+              );
               const obsCount = item.observations.trim()
                 ? item.observations.trim().split('\n').length
                 : 0;
@@ -393,6 +426,16 @@ export function ExperimentTrackerView() {
                       </button>
                       <div className="text-[11px] text-[#68736F] flex flex-wrap items-center gap-x-2">
                         {item.ideaLabel && <span>{item.ideaLabel}</span>}
+                        {item.owner && (
+                          <span className="text-[#364440] font-medium">
+                            · Owner: {item.owner}
+                          </span>
+                        )}
+                        {isExampleExperiment(item) && (
+                          <span className="font-mono text-[#8A562B] dark:text-amber-300 font-semibold">
+                            · {DEMO_DATA_SHORT_TAG}
+                          </span>
+                        )}
                         {obsCount > 0 && (
                           <span className="font-mono text-[#43504C]">
                             · {obsCount} note{obsCount === 1 ? '' : 's'}
@@ -524,10 +567,29 @@ export function ExperimentTrackerView() {
                   {/* Expanded Observations & Mark Result panel */}
                   {isOpen && (
                     <div className="px-4 sm:px-5 pb-5 pt-1 border-t border-[#F3E5D8] space-y-4">
-                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-3">
-                        <div className="space-y-1">
+                      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-3">
+                        <div className="lg:col-span-3 space-y-1">
                           <label className="block text-[11px] font-medium text-[#364440]">
-                            Hypothesis / pass threshold
+                            Owner
+                          </label>
+                          <input
+                            type="text"
+                            aria-label={`Owner for ${item.title}`}
+                            value={item.owner ?? ''}
+                            onChange={(e) =>
+                              updateItem(item.id, (curr) => ({
+                                ...curr,
+                                owner: e.target.value,
+                              }))
+                            }
+                            placeholder="Unassigned"
+                            className="w-full h-9 px-2.5 rounded-lg border border-[#C6CFC7] bg-white text-xs text-[#172321] focus:outline-none focus:ring-2 focus:ring-[#24786A]/30"
+                          />
+                        </div>
+
+                        <div className="lg:col-span-5 space-y-1">
+                          <label className="block text-[11px] font-medium text-[#364440]">
+                            Success criteria / hypothesis
                           </label>
                           <textarea
                             rows={2}
@@ -543,7 +605,7 @@ export function ExperimentTrackerView() {
                           />
                         </div>
 
-                        <div className="space-y-1">
+                        <div className="lg:col-span-4 space-y-1">
                           <label className="block text-[11px] font-medium text-[#364440]">
                             Result summary (1-line takeaway)
                           </label>

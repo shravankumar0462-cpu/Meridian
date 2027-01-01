@@ -18,86 +18,77 @@ export const TOUR_STOPS: TourStop[] = [
     id: 'welcome',
     view: 'overview',
     label: 'Overview',
-    title: 'Welcome to Meridian — your expanding YC startup OS',
-    body: 'I’m Kip, your tour guide. In under a minute I’ll walk you through finding a winning startup idea, claiming it live in the Arena, joining the founder community, and launching with our step-by-step playbook.',
-    actionLabel: 'Next: Startup Matchmaker',
+    title: 'Welcome to Meridian — founder research & validation workspace',
+    body: 'I’m Kip, your tour guide. In under a minute I’ll walk you through browsing 67 opportunity briefs, testing ideas with evidence, and tracking progress across 19 validation milestones.',
+    actionLabel: 'Next: Founder Fit',
   },
   {
     id: 'matchmaker',
     view: 'overview',
     sectionId: 'matchmaker',
-    label: 'Matchmaker',
+    label: 'Founder Fit',
     title: 'Score your fit in 60 seconds',
-    body: 'Pick your edge, team size, and 90-day goal right here to get a scored startup match, 30-day validation plan, and a downloadable share card. Unlocking the full expanding match library is part of Starter.',
-    actionLabel: 'Next: Arena',
-    tierHint: 'Top 1 free · Full library on Starter',
-  },
-  {
-    id: 'arena',
-    view: 'arena',
-    label: 'Arena',
-    title: 'Bid, steal, streak & talk with founders',
-    body: 'Every claim, steal, daily check-in streak, community post, and threaded reply syncs live via Firestore. Open any Weekly Drop card for dossiers and live VC scoring.',
-    actionLabel: 'Next: Idea Library',
-    tierHint: '1 free claim · Steals on Starter · Shields on Growth',
+    body: 'Pick your edge, team size, and 90-day goal right here to get a scored opportunity brief match, 30-day validation plan, and downloadable share card.',
+    actionLabel: 'Next: Opportunity Directory',
+    tierHint: 'Briefs #01–#06 free · 67 total opportunity briefs',
   },
   {
     id: 'ventures',
     view: 'ventures',
     label: 'Directory',
-    title: 'Filter, compare, and model every YC track',
-    body: 'Search by division or semantic intent, bookmark your watchlist, and adjust per-track capital allocation and conviction directly inside each drawer.',
+    title: 'Filter, compare, and assess 67 opportunity briefs',
+    body: 'Search by division or semantic intent, bookmark your watchlist, and record evidence-labeled notes and assumptions directly inside each brief.',
     actionLabel: 'Next: 3D Ecosystem',
-    tierHint: 'Tracks #01–#06 free · Full library on Starter',
+    tierHint: 'Briefs #01–#06 open in Free Preview',
   },
   {
     id: 'orbital',
     view: 'orbital',
     label: '3D Model',
-    title: 'Explore how startup theses connect',
-    body: 'Inspect Meridian’s interactive 3D spatial model to spot high-leverage synergies between compute, robotics, AI agents, and capital tracks.',
-    actionLabel: 'Next: Playbook & Plans',
+    title: 'Explore how opportunity briefs connect',
+    body: 'Inspect Meridian’s interactive 3D spatial model to spot connections across AI, infrastructure, robotics, and workflow briefs.',
+    actionLabel: 'Next: Operating Guide & Plans',
   },
   {
     id: 'plans',
     view: 'overview',
     sectionId: 'readiness',
-    label: 'Plans & ROI',
-    title: 'Diagnose readiness & pick the right tier',
-    body: 'Run the 30-second Launch Readiness diagnostic, select the exact modules your team needs, calculate ROI payback, and export an approval-ready quote.',
+    label: 'Plans & Quotes',
+    title: 'Diagnose readiness & review preview quotes',
+    body: 'Run the Launch Readiness check and compare planned tiers. Live payments are not connected in this preview release — quotes never charge a card.',
     actionLabel: 'Finish Tour',
-    tierHint: 'Use code YC20 for 20% off quotes',
+    tierHint: 'Preview quotes only · Code LAUNCH10',
   },
 ];
 
 export const VIEW_GUIDE_HINTS: Record<GuideViewId, { heading: string; tip: string; ctaLabel: string; ctaView?: GuideViewId; ctaSection?: string }> = {
   overview: {
     heading: 'On Overview',
-    tip: 'Scroll to Matchmaker for your top startup fit, inspect verified Founder Stories (Airbnb, Stripe, Quibi, Juicero), follow the Startup Playbook & live YC news, or jump straight to the Readiness check.',
-    ctaLabel: 'Jump to Founder Stories',
-    ctaSection: 'founder-stories',
+    tip: 'Review the 67 opportunity briefs, Founder Fit, the 19-milestone Operating Guide, and transparent local vs. Firebase storage boundaries. Sample records are marked DEMO DATA.',
+    ctaLabel: 'Jump to Preview Pricing',
+    ctaSection: 'plans',
   },
   arena: {
     heading: 'Inside the Arena',
-    tip: 'Sign in with Google to claim any open 100 FC track. Open any Weekly Drop card to view its full buyer profile, playbook, and AI score.',
-    ctaLabel: 'Browse Full Library',
+    tip: 'Optional experimental workspace module for opportunity-claim simulations. Core research, validation, and decision tracking live in Opportunity Briefs, Validation, and Decision Journal.',
+    ctaLabel: 'Browse 67 Briefs',
     ctaView: 'ventures',
   },
   pulse: {
     heading: 'Inside Founder Pulse',
-    tip: 'Scroll vertically through founder updates, verified case studies, YC startup theses, and Launch HN stories. Bookmark reels into your swipe file.',
-    ctaLabel: 'Open Arena',
-    ctaView: 'arena',
+    tip: 'Browse curated reading cards and public startup case notes. Bookmark items locally to reference during validation.',
+    ctaLabel: 'Browse 67 Briefs',
+    ctaView: 'ventures',
   },
   ventures: {
     heading: 'Inside Directory',
-    tip: 'Tracks #01–#06 are open on Free Preview. Click any track to edit capital allocation, conviction score, and track it straight into your CRM pipeline.',
-    ctaLabel: 'Open Arena',
-    ctaView: 'arena',
+    tip: 'Briefs #01–#06 are open in Free Preview out of 67 total opportunity briefs. Click any brief to inspect assumptions, notes, and validation progress.',
+    ctaLabel: 'Open Workspace',
+    ctaView: 'workspace',
   },
   orbital: {
     heading: 'Inside 3D Ecosystem',
-    tip: 'Drag to orbit and click nodes to jump directly into the corresponding startup thesis drawer.',
+    tip: 'Drag to orbit and click nodes to jump directly into the corresponding opportunity brief drawer.',
     ctaLabel: 'Ask Strategy Advisor',
     ctaView: 'ai',
   },
@@ -109,7 +100,7 @@ export const VIEW_GUIDE_HINTS: Record<GuideViewId, { heading: string; tip: strin
   },
   workspace: {
     heading: 'Inside Workspace',
-    tip: 'Connect Google Forms to create real intake forms, track high-intent leads on the CRM Kanban board, and review your plan quote inside Billing.',
+    tip: 'Manage private single-owner records, Google Forms intake links, and preview plan quotes (live payments are not connected; multi-seat cloud sync is planned).',
     ctaLabel: 'See Plans & Limits',
     ctaView: 'overview',
     ctaSection: 'plans',
@@ -129,28 +120,28 @@ export const KIP_QUICK_ANSWERS: KipQuickAnswer[] = [
   {
     id: 'free-vs-paid',
     question: 'What is free vs. paid?',
-    answer: 'Free Preview unlocks starter tracks (#01–#06), the top Matchmaker result, the Startup Playbook, live YC news, and 1 Arena claim. Starter ($39/mo annual) unlocks the full expanding YC library, steals, pitching, exports, and full leaderboards. Growth ($159/mo annual) adds 24h Arena shields, 25 seats, and CRM automation.',
+    answer: 'Free Preview includes starter opportunity briefs (#01–#06), Founder Fit, the 19-milestone Operating Guide, and the Validation workspace. Live payments are not connected in this release; Starter ($39/mo annual preview quote) and Growth ($159/mo annual preview quote) show planned single-owner limits while multi-seat cloud sync is planned.',
     ctaLabel: 'Compare Plans',
     ctaView: 'overview',
     ctaSection: 'plans',
   },
   {
-    id: 'how-steals',
-    question: 'How do Arena steals work?',
-    answer: 'Unclaimed tracks open at 100 FC. Once someone holds a track without an active 24h shield, Starter+ studios can steal it instantly for a +35% premium. Everything syncs live in Firestore with zero bots.',
-    ctaLabel: 'Open Arena',
-    ctaView: 'arena',
+    id: 'team-sync',
+    question: 'Is team collaboration live?',
+    answer: 'Not yet in the cloud. Today, Team & Mentor review workflows run locally in your browser with Markdown export, while signed-in accounts sync private single-owner workspace data to Firestore.',
+    ctaLabel: 'Open Workspace',
+    ctaView: 'workspace',
   },
   {
     id: 'cards-charged',
     question: 'Are credit cards charged?',
-    answer: 'No. No external payment card processor is connected in this preview environment. Picking a plan saves your workspace tier configuration and generates an approval-ready HTML quote (promo code YC20 takes 20% off).',
+    answer: 'No. Live payments are not connected in this preview release. Selecting a plan generates an internal configuration quote only (code LAUNCH10 takes 10% off the quote) and never charges a card.',
   },
   {
     id: 'start-fast',
     question: 'Best way to start in 2 mins?',
-    answer: 'Pick your edge in Matchmaker, study verified Founder Stories (both unicorns and post-mortems), walk through the 6-stage Startup Playbook, then claim your matching track in the Arena.',
-    ctaLabel: 'Open Matchmaker',
+    answer: 'Run Founder Fit, open one of the 67 opportunity briefs, structure your assumptions in the 8-section Validation workspace, and track progress across the 19-milestone Operating Guide.',
+    ctaLabel: 'Open Founder Fit',
     ctaView: 'overview',
     ctaSection: 'matchmaker',
   },
@@ -232,15 +223,15 @@ export function evaluateLaunchReadiness(input: ReadinessInput): ReadinessResult 
       ? 'Import active prospects into Meridian Workspace CRM and score close probability.'
       : 'Publish a 1-page Google Form intake from Workspace and send it to 15 qualified buyers.',
     input.monetization === 'enterprise-acv'
-      ? 'Export a seat-based approval quote (try YC20) and define a 30-day paid pilot scope.'
-      : 'Test pricing clarity inside your intake form and claim your track in the Arena.',
+      ? 'Export an internal configuration quote (code LAUNCH10) and define a 30-day paid pilot scope.'
+      : 'Test pricing clarity inside your Google Form intake and track outcomes in Experiments.',
   ];
 
   let recommendedPlan: PlanTierId = 'starter';
-  let planReason = 'Starter ($39/mo annual) unlocks the full expanding YC library, steals, weekly archive dossiers, and exports to move from idea to paying pilot.';
+  let planReason = 'Starter ($39/mo annual preview quote) illustrates planned access to all 67 opportunity briefs, 8-section validation briefs, and exports. Live payments are not connected.';
   if (input.stage === 'scaling' || input.distribution === 'active-pipeline' || input.monetization === 'enterprise-acv') {
     recommendedPlan = 'growth';
-    planReason = 'Growth ($159/mo annual) covers up to 25 seats, 24h Arena shields, unlimited Google Forms, and full CRM + workflow automation.';
+    planReason = 'Growth ($159/mo annual preview quote) illustrates planned expanded AI quotas, unlimited Google Forms, CRM, and workflow automation (multi-seat cloud sync is planned).';
   }
 
   return { score, band, bottleneck, nextSteps, recommendedPlan, planReason };
@@ -257,22 +248,22 @@ export interface BundleFeatureItem {
 export const BUNDLE_FEATURES: BundleFeatureItem[] = [
   {
     id: 'all-tracks',
-    label: 'Full Startup Library & Weekly Drops',
-    description: 'Expanding YC index, semantic matching & side-by-side compare',
+    label: 'All 67 Opportunity Briefs',
+    description: '67 structured briefs, semantic matching & side-by-side compare',
     minTier: 'starter',
     monthlyValueUsd: 49,
   },
   {
     id: 'arena-steals',
-    label: 'Arena Steals & Pitching',
-    description: 'Steal unshielded tracks, pitch ideas & unlock full leaderboard',
+    label: 'Validation & Evidence Tracking',
+    description: '8-section briefs, source/estimate/assumption labels & experiment logs',
     minTier: 'starter',
     monthlyValueUsd: 29,
   },
   {
     id: 'weekly-archive',
-    label: 'Weekly Drop Dossiers & Archive',
-    description: 'Full buyer theses, validation playbooks & live AI memos',
+    label: 'Decision Journal & Exports',
+    description: 'Locked original assumptions, review dates & Markdown/HTML exports',
     minTier: 'starter',
     monthlyValueUsd: 39,
   },
@@ -285,15 +276,15 @@ export const BUNDLE_FEATURES: BundleFeatureItem[] = [
   },
   {
     id: 'arena-shields',
-    label: '24h Arena Shields',
-    description: 'Defend your highest-conviction claims against rival steals',
+    label: 'Expanded AI Memo Quota',
+    description: 'Higher monthly drafting limits for structured validation memos',
     minTier: 'growth',
     monthlyValueUsd: 49,
   },
   {
     id: 'team-seats',
-    label: '25 Seats & Workflow Rules',
-    description: 'Shared studio workspace, 50 automations & deep reasoning quota',
+    label: 'Planned Multi-Seat & Rules',
+    description: 'Planned shared team sync (local-only preview today) & 50 rules',
     minTier: 'growth',
     monthlyValueUsd: 149,
   },

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   BookOpen,
@@ -24,39 +24,85 @@ import type { User } from 'firebase/auth';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { OverviewDeck } from './components/OverviewDeck';
 import { ActionDashboard } from './components/ActionDashboard';
-import { ResearchLibraryView } from './components/ResearchLibraryView';
-import { VentureDrawer } from './components/VentureDrawer';
-import { OrbitalScene } from './components/OrbitalScene';
-import { AiConsoleView } from './components/AiConsoleView';
-import { ArenaView, type ArenaTab } from './components/ArenaView';
-import { FounderReelsFeed } from './components/FounderReelsFeed';
+import { PageSkeleton } from './components/PageSkeleton';
+import { StorageSyncMatrix } from './components/StorageSyncMatrix';
+import type { ArenaTab } from './components/ArenaView';
 import { type FounderFeedTab } from './utils/founderFeed';
-import { WorkspaceView, type WorkspaceSection } from './components/WorkspaceView';
-import { ValidationWorkspaceView } from './components/ValidationWorkspaceView';
-import { TeamMentorPanel } from './components/TeamMentorPanel';
-import { IdeaMatchmaker } from './components/IdeaMatchmaker';
-import { StartupPlaybook } from './components/StartupPlaybook';
-import { ExperimentTrackerView } from './components/ExperimentTrackerView';
-import { DecisionJournalView } from './components/DecisionJournalView';
-import { ReportsView } from './components/ReportsView';
-import { PublicReportViewer } from './components/PublicReportViewer';
+import type { WorkspaceSection } from './components/WorkspaceView';
 import {
   buildPublicExampleReportPayload,
   decodeSharePayloadFromHash,
   type ShareableReportPayload,
 } from './utils/shareableReport';
-import { CommandPalette } from './components/CommandPalette';
-import { CheckoutModal } from './components/CheckoutModal';
-import { PaywallModal } from './components/PaywallModal';
 import { EDITORIAL_MEDIA } from './utils/editorialMedia';
 import {
   DISCOVER_SUB_TABS,
   PRIMARY_NAV_ITEMS,
+  buildRouteUrl,
   resolveRoute,
   type AnyRouteId,
   type DiscoverSubTab,
   type PrimaryNavId,
 } from './utils/navigation';
+
+const ResearchLibraryView = lazy(() =>
+  import('./components/ResearchLibraryView').then((m) => ({ default: m.ResearchLibraryView }))
+);
+const VentureDrawer = lazy(() =>
+  import('./components/VentureDrawer').then((m) => ({ default: m.VentureDrawer }))
+);
+const OrbitalScene = lazy(() =>
+  import('./components/OrbitalScene').then((m) => ({ default: m.OrbitalScene }))
+);
+const AiConsoleView = lazy(() =>
+  import('./components/AiConsoleView').then((m) => ({ default: m.AiConsoleView }))
+);
+const ArenaView = lazy(() =>
+  import('./components/ArenaView').then((m) => ({ default: m.ArenaView }))
+);
+const FounderReelsFeed = lazy(() =>
+  import('./components/FounderReelsFeed').then((m) => ({ default: m.FounderReelsFeed }))
+);
+const WorkspaceView = lazy(() =>
+  import('./components/WorkspaceView').then((m) => ({ default: m.WorkspaceView }))
+);
+const ValidationWorkspaceView = lazy(() =>
+  import('./components/ValidationWorkspaceView').then((m) => ({
+    default: m.ValidationWorkspaceView,
+  }))
+);
+const TeamMentorPanel = lazy(() =>
+  import('./components/TeamMentorPanel').then((m) => ({ default: m.TeamMentorPanel }))
+);
+const IdeaMatchmaker = lazy(() =>
+  import('./components/IdeaMatchmaker').then((m) => ({ default: m.IdeaMatchmaker }))
+);
+const StartupPlaybook = lazy(() =>
+  import('./components/StartupPlaybook').then((m) => ({ default: m.StartupPlaybook }))
+);
+const ExperimentTrackerView = lazy(() =>
+  import('./components/ExperimentTrackerView').then((m) => ({
+    default: m.ExperimentTrackerView,
+  }))
+);
+const DecisionJournalView = lazy(() =>
+  import('./components/DecisionJournalView').then((m) => ({ default: m.DecisionJournalView }))
+);
+const ReportsView = lazy(() =>
+  import('./components/ReportsView').then((m) => ({ default: m.ReportsView }))
+);
+const PublicReportViewer = lazy(() =>
+  import('./components/PublicReportViewer').then((m) => ({ default: m.PublicReportViewer }))
+);
+const CommandPalette = lazy(() =>
+  import('./components/CommandPalette').then((m) => ({ default: m.CommandPalette }))
+);
+const CheckoutModal = lazy(() =>
+  import('./components/CheckoutModal').then((m) => ({ default: m.CheckoutModal }))
+);
+const PaywallModal = lazy(() =>
+  import('./components/PaywallModal').then((m) => ({ default: m.PaywallModal }))
+);
 import {
   EASE_FLUID,
   RouteProgressIndicator,
@@ -121,6 +167,8 @@ import {
   getAccessToken,
   getAuthHeaders,
   signOutUser,
+  clearLocalWorkspaceData,
+  LAST_OWNER_UID_KEY,
   fetchUserVentureStates,
   saveUserVentureState,
   createUserDeal,
@@ -129,6 +177,7 @@ import {
   logUserActivity,
   type StoredVentureState,
 } from './lib/firebase';
+import { shouldClearWorkspaceOnAccountChange } from './utils/sessionIsolation';
 import {
   clearSyncFingerprints,
   pullAndMergeCloudWorkspace,
@@ -173,22 +222,30 @@ const ALL_ARENA_VOTE_IDS = [...WEEKLY_DROPS.map((d) => d.id), ...ROADMAP_UPDATES
 export default function App() {
   const initialRoute = useMemo(() => {
     try {
-      return resolveRoute(new URLSearchParams(window.location.search).get('view'));
+      const sp = new URLSearchParams(window.location.search);
+      return resolveRoute(sp.get('view'), sp.get('tab'));
     } catch {
       return resolveRoute(null);
     }
   }, []);
+  const isPopStateRef = useRef(false);
   const [activeView, setActiveView] = useState<PrimaryNavId>(initialRoute.primary);
   const [discoverTab, setDiscoverTab] = useState<DiscoverSubTab>(
     initialRoute.discoverTab ?? 'library'
   );
-  const [experimentsTab, setExperimentsTab] = useState<'tracker' | 'milestones' | 'rules'>('tracker');
-  const [decisionsTab, setDecisionsTab] = useState<'journal' | 'cloud'>('journal');
+  const [experimentsTab, setExperimentsTab] = useState<'tracker' | 'milestones' | 'rules'>(
+    initialRoute.experimentsTab ?? 'tracker'
+  );
+  const [decisionsTab, setDecisionsTab] = useState<'journal' | 'cloud'>(
+    initialRoute.decisionsTab ?? 'journal'
+  );
+  const [sessionResetKey, setSessionResetKey] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [arenaInitialTab, setArenaInitialTab] = useState<ArenaTab>('auctions');
   const [pulseInitialTab, setPulseInitialTab] = useState<FounderFeedTab>(() => {
     try {
-      const t = new URLSearchParams(window.location.search).get('tab');
+      const sp = new URLSearchParams(window.location.search);
+      const t = sp.get('feed') ?? sp.get('tab');
       if (
         t === 'for-you' ||
         t === 'community' ||
@@ -209,7 +266,9 @@ export default function App() {
   const [workspaceSection, setWorkspaceSection] = useState<WorkspaceSection>(
     initialRoute.workspaceTab ?? 'forms'
   );
-  const [validateTab, setValidateTab] = useState<'workspace' | 'team' | 'forms' | 'crm'>('workspace');
+  const [validateTab, setValidateTab] = useState<'workspace' | 'team' | 'forms' | 'crm'>(
+    initialRoute.validateTab ?? 'workspace'
+  );
   const [validateVentureNumber, setValidateVentureNumber] = useState<number | null>(null);
   const [activePublicReport, setActivePublicReport] = useState<ShareableReportPayload | null>(() => {
     if (typeof window === 'undefined') return null;
@@ -450,9 +509,53 @@ export default function App() {
     }
   }, []);
 
+  const resetClientWorkspaceState = useCallback((wipeStorage: boolean) => {
+    clearSyncFingerprints();
+    if (wipeStorage) {
+      clearLocalWorkspaceData();
+    }
+    setFormsConnected(false);
+    setSubscriptionTier('free');
+    setSyncState('idle');
+    setSyncError(null);
+    setUserStates({});
+    setWatchlist([]);
+    setDemoRequests([]);
+    setBonusUnlocked([]);
+    setAiPromptsUsed(0);
+    setArenaCredits(FREE_PREVIEW_CREDITS);
+    setFreeBidsUsed(0);
+    setStealsWon(0);
+    setStreakDays(0);
+    setLongestStreak(0);
+    setLastCheckInDay(null);
+    setVotedArenaIds([]);
+    setVotedIdeaIds([]);
+    setLikedPostIds([]);
+    setDropAlerts({});
+    setSessionResetKey((k) => k + 1);
+  }, []);
+
   useEffect(() => {
     const unsubscribe = initAuth(
       (signedInUser) => {
+        // Prevent cross-account contamination if a different account signs in on the same browser
+        let previousUid: string | null = null;
+        try {
+          previousUid = localStorage.getItem(LAST_OWNER_UID_KEY);
+        } catch {
+          previousUid = null;
+        }
+        const switchedAccount = shouldClearWorkspaceOnAccountChange(previousUid, signedInUser.uid);
+        if (switchedAccount) {
+          resetClientWorkspaceState(true);
+        }
+        try {
+          localStorage.setItem(LAST_OWNER_UID_KEY, signedInUser.uid);
+        } catch {
+          // Ignore storage errors
+        }
+
         setUser(signedInUser);
         setFormsConnected(Boolean(getAccessToken()));
         setIsCheckingAuth(false);
@@ -462,11 +565,11 @@ export default function App() {
           void fetchUserVentureStates(signedInUser.uid)
             .then((list) => {
               setUserStates((prev) => {
-                const merged: Record<number, StoredVentureState> = { ...prev };
+                const next: Record<number, StoredVentureState> = switchedAccount ? {} : { ...prev };
                 for (const item of list) {
-                  merged[item.ventureNumber] = item;
+                  next[item.ventureNumber] = item;
                 }
-                return merged;
+                return next;
               });
             })
             .catch(() => {
@@ -516,7 +619,7 @@ export default function App() {
       }
     );
     return unsubscribe;
-  }, [refreshServerEntitlement, runCloudPull]);
+  }, [refreshServerEntitlement, runCloudPull, resetClientWorkspaceState]);
 
   // Debounced cross-device cloud sync on local workspace edits, reconnect, or tab focus
   useEffect(() => {
@@ -741,6 +844,15 @@ export default function App() {
       if (resolved.discoverTab) {
         setDiscoverTab(resolved.discoverTab);
       }
+      if (resolved.validateTab) {
+        setValidateTab(resolved.validateTab);
+      }
+      if (resolved.experimentsTab) {
+        setExperimentsTab(resolved.experimentsTab);
+      }
+      if (resolved.decisionsTab) {
+        setDecisionsTab(resolved.decisionsTab);
+      }
       if (resolved.workspaceTab) {
         setWorkspaceSection(resolved.workspaceTab);
       }
@@ -753,6 +865,56 @@ export default function App() {
     },
     [activeView, triggerRouteProgress]
   );
+
+  // Sync bookmarkable URL query params with current route and sub-tab
+  const hasMountedUrlSyncRef = useRef(false);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (!hasMountedUrlSyncRef.current) {
+      hasMountedUrlSyncRef.current = true;
+      return;
+    }
+    if (isPopStateRef.current) {
+      isPopStateRef.current = false;
+      return;
+    }
+    const nextUrl = buildRouteUrl(
+      {
+        primary: activeView,
+        discoverTab,
+        validateTab,
+        experimentsTab,
+        decisionsTab,
+        settingsTab: workspaceSection === 'billing' ? 'billing' : 'settings',
+      },
+      window.location.search
+    );
+    const currentUrl = `${window.location.pathname}${window.location.search}`;
+    const fullNext = `${nextUrl}${window.location.hash}`;
+    if (currentUrl !== nextUrl) {
+      window.history.pushState({ view: activeView }, '', fullNext);
+    }
+  }, [activeView, discoverTab, validateTab, experimentsTab, decisionsTab, workspaceSection]);
+
+  // Browser Back / Forward support
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPopState = () => {
+      const sp = new URLSearchParams(window.location.search);
+      const resolved = resolveRoute(sp.get('view'), sp.get('tab'));
+      isPopStateRef.current = true;
+      setActiveView(resolved.primary);
+      setDiscoverTab(resolved.discoverTab ?? 'library');
+      setValidateTab(resolved.validateTab ?? 'workspace');
+      setExperimentsTab(resolved.experimentsTab ?? 'tracker');
+      setDecisionsTab(resolved.decisionsTab ?? 'journal');
+      if (resolved.workspaceTab) {
+        setWorkspaceSection(resolved.workspaceTab);
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
@@ -832,21 +994,7 @@ export default function App() {
   const handleSignOut = async () => {
     await signOutUser();
     setUser(null);
-    setFormsConnected(false);
-    setSubscriptionTier('free');
-    clearSyncFingerprints();
-    setSyncState('idle');
-    setSyncError(null);
-    try {
-      localStorage.removeItem(SUBSCRIPTION_TIER_KEY);
-    } catch {
-      // Ignore storage error
-    }
-    setUserStates({});
-    setVotedArenaIds([]);
-    setVotedIdeaIds([]);
-    setLikedPostIds([]);
-    setDropAlerts({});
+    resetClientWorkspaceState(true);
     setAuthNotice(null);
   };
 
@@ -1498,16 +1646,18 @@ export default function App() {
 
   if (activePublicReport) {
     return (
-      <PublicReportViewer
-        payload={activePublicReport}
-        onClose={() => {
-          setActivePublicReport(null);
-          if (window.location.hash.startsWith('#shared=')) {
-            window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
-          }
-          window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-        }}
-      />
+      <Suspense fallback={<PageSkeleton view="workspace" />}>
+        <PublicReportViewer
+          payload={activePublicReport}
+          onClose={() => {
+            setActivePublicReport(null);
+            if (window.location.hash.startsWith('#shared=')) {
+              window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+            }
+            window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+          }}
+        />
+      </Suspense>
     );
   }
 
@@ -1876,9 +2026,10 @@ export default function App() {
 
             {/* Main Viewport */}
             <main id="main-content" tabIndex={-1} className="flex-1 min-w-0 focus:outline-none">
+          <Suspense fallback={<PageSkeleton view="workspace" />}>
           <AnimatePresence mode="wait">
             <motion.div
-              key={activeView}
+              key={`${activeView}:${sessionResetKey}`}
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
@@ -1886,6 +2037,26 @@ export default function App() {
             >
               {activeView === 'overview' && (
                 <div className="space-y-6">
+                  <div className="max-w-[1200px] mx-auto px-5 sm:px-6 pt-4 sm:pt-5 -mb-5 lg:pr-20">
+                    <a
+                      href="https://www.sideprojectors.com/project/131988/meridian"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 rounded-xl border border-[#E8CFCB] bg-[#FDF6F5] px-4 py-2.5 text-xs text-[#172321] hover:border-[#C93B32] transition-colors"
+                    >
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
+                        <span className="rounded bg-[#C93B32] px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wider text-white shrink-0">
+                          FOR SALE
+                        </span>
+                        <span className="font-medium text-[#172321]">
+                          This project (Meridian) is listed for sale on SideProjectors
+                        </span>
+                      </div>
+                      <span className="font-semibold text-[#A52A22] whitespace-nowrap shrink-0">
+                        View listing &#8599;
+                      </span>
+                    </a>
+                  </div>
                   <ActionDashboard
                     user={user}
                     watchlist={watchlist}
@@ -2557,11 +2728,15 @@ export default function App() {
                         Open Team &amp; Mentor
                       </button>
                     </div>
+                    <div className="mt-6">
+                      <StorageSyncMatrix isAuthenticated={Boolean(user)} />
+                    </div>
                   </div>
                 </div>
               )}
             </motion.div>
           </AnimatePresence>
+          </Suspense>
         </main>
 
         {/* Clean Meridian Footer */}
@@ -2573,7 +2748,7 @@ export default function App() {
                   Meridian
                 </div>
                 <p className="text-xs text-[#68736F] leading-relaxed max-w-sm">
-                  Structured startup research, evidence labeling, interactive validation tools, and execution workflows for founders and small teams. Independent workspace — not affiliated with Y Combinator.
+                  67 opportunity briefs, evidence-labeled validation workspaces, 19 execution milestones, and a dated decision journal for founders. Independent tool — not affiliated with Y Combinator.
                 </p>
                 <div className="flex flex-wrap gap-3 pt-1">
                   <button
@@ -2646,12 +2821,13 @@ export default function App() {
               </div>
             </div>
             <div className="max-w-[1200px] mx-auto mt-8 pt-6 border-t border-[#DCE2DC] flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-[#68736F]">
-              <span>Meridian · Independent product · No live billing connected</span>
-              <span>Plan quotes only · No credit card collected</span>
+              <span>Meridian · Independent product · Live billing status shown in Settings and billing</span>
+              <span>No custom domain included until verified</span>
             </div>
           </footer>
         )}
 
+        <Suspense fallback={null}>
         {/* Global Command Palette (Cmd/Ctrl+K) */}
         <CommandPalette
           open={commandOpen}
@@ -2720,6 +2896,27 @@ export default function App() {
             await handleSignIn();
           }}
         />
+        </Suspense>
+
+        {activeView === 'overview' && (
+          <a
+            href="https://www.sideprojectors.com/project/131988/meridian"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Meridian project is for sale on SideProjectors"
+            aria-label="Meridian is for sale at SideProjectors"
+            className="hidden lg:block group fixed -top-[5px] right-5 z-30 border-0 transition-transform hover:translate-y-0.5"
+          >
+            <img
+              src="https://www.sideprojectors.com/img/badges/badge_2_red.png"
+              alt="Meridian is for sale at SideProjectors"
+              className="block border-0 drop-shadow-sm"
+            />
+            <span className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity absolute right-full top-16 mr-2 whitespace-nowrap rounded-lg border border-[#DCE2DC] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#172321] shadow-md">
+              Meridian is for sale on SideProjectors &#8599;
+            </span>
+          </a>
+        )}
 
           </div>
         </div>

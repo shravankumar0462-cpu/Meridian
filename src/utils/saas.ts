@@ -21,34 +21,34 @@ export const SAAS_PLANS: readonly SaaSPlanSpec[] = [
   {
     id: 'starter',
     name: 'Starter',
-    audience: 'For solo founders & small teams',
+    audience: 'For solo founders',
     monthlyPriceUsd: 49,
     annualPriceUsd: 39,
-    seatsIncluded: 'Up to 3 seats',
+    seatsIncluded: 'Single-owner workspace today (multi-seat sync planned)',
     automationsLimit: '5 active rules',
     formsLimit: '10 linked Google Forms',
     aiQuota: '250 strategy memos / mo',
-    storageAndSync: 'Private Firestore sync + CSV/HTML export',
+    storageAndSync: 'Private single-owner Firestore sync + CSV/HTML export',
     highlights: [
-      'Full growing startup matrix & unit-economics simulator',
-      '3D Orbital Spatial Twin & Blueprint Studio export',
-      'Semantic Smart Match search across all theses',
+      'All 67 opportunity briefs & side-by-side comparisons',
+      '8-section validation briefs with evidence labeling',
+      'Semantic Smart Match search across all 67 briefs',
       'Google Forms intake creation & response lookup',
     ],
   },
   {
     id: 'growth',
     name: 'Growth',
-    audience: 'For multi-venture studios & operators',
+    audience: 'For active operators',
     monthlyPriceUsd: 199,
     annualPriceUsd: 159,
-    seatsIncluded: 'Up to 25 seats',
+    seatsIncluded: 'Single-owner workspace today (multi-seat sync planned)',
     automationsLimit: '50 active rules',
     formsLimit: 'Unlimited Google Forms',
     aiQuota: '2,500 memos + deep reasoning',
-    storageAndSync: 'Cloud sync, CRM Kanban & audit trail',
+    storageAndSync: 'Single-owner Firestore sync, CRM Kanban & audit trail',
     highlights: [
-      'Everything in Starter with priority AI throughput',
+      'Everything in Starter with expanded AI memo quota',
       'Kanban & table CRM pipeline with deal briefings',
       'AI-generated Google Forms intake questions',
       'Append-only executive decision & activity log',
@@ -57,14 +57,14 @@ export const SAAS_PLANS: readonly SaaSPlanSpec[] = [
   {
     id: 'enterprise',
     name: 'Enterprise',
-    audience: 'For sovereign & institutional operations',
+    audience: 'For institutional operations',
     monthlyPriceUsd: null,
     annualPriceUsd: null,
-    seatsIncluded: 'Up to 5,000 seats',
+    seatsIncluded: 'Custom seat allocation (agreement required)',
     automationsLimit: 'Unlimited rules',
     formsLimit: 'Unlimited Google Forms',
     aiQuota: 'Custom dedicated allocation',
-    storageAndSync: 'Dedicated database rules & governance',
+    storageAndSync: 'Dedicated database rules & governance (by agreement)',
     highlights: [
       'Everything in Growth with custom compliance controls',
       'Organization slug, seat quotas & policy review',
@@ -310,8 +310,8 @@ export const PLAN_CAPS: Record<PlanTierId, PlanNumericCaps> = {
 };
 
 export const PROMO_CODES: Record<string, { discountPct: number; label: string }> = {
-  YC20: { discountPct: 20, label: 'YC Founder Discount (20% off)' },
-  LAUNCH10: { discountPct: 10, label: 'Launch Offer (10% off)' },
+  YC20: { discountPct: 20, label: 'Founder Preview Quote Code (20% off)' },
+  LAUNCH10: { discountPct: 10, label: 'Preview Quote Code (10% off)' },
 };
 
 export interface CheckoutQuoteResult {
@@ -383,7 +383,7 @@ export function computeCheckoutQuote(input: {
       const amountUsd = Math.round((subtotalPeriodUsd * spec.discountPct) / 100);
       promoApplied = { code: rawPromo, discountPct: spec.discountPct, label: spec.label, amountUsd };
     } else {
-      promoError = `Code "${rawPromo}" is not valid. Try YC20 or LAUNCH10.`;
+      promoError = `Code "${rawPromo}" is not valid. Try LAUNCH10.`;
     }
   }
 

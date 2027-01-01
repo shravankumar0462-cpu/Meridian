@@ -20,6 +20,7 @@ import {
   exportDecisionJournalMarkdown,
   filterJournalEntries,
   getReviewDueState,
+  isExampleDecision,
   loadJournalEntries,
   saveJournalEntriesSafe,
   summarizeJournal,
@@ -27,6 +28,8 @@ import {
   type JournalDecision,
 } from '../utils/decisionJournal';
 import { formatSaveClock } from '../utils/workspaceBackup';
+import { DEMO_DATA_SHORT_TAG, DEMO_WORKSPACE_ISO } from '../utils/demoWorkspace';
+import { DemoDataBanner } from './DemoDataBanner';
 
 function addDaysFromToday(days: number): string {
   const d = new Date();
@@ -73,6 +76,10 @@ export function DecisionJournalView() {
   }, [entries]);
 
   const summary = useMemo(() => summarizeJournal(entries), [entries]);
+  const exampleCount = useMemo(
+    () => entries.filter((entry) => isExampleDecision(entry)).length,
+    [entries]
+  );
   const filtered = useMemo(
     () => filterJournalEntries(entries, { query, outcome: outcomeFilter, reviewFilter }),
     [entries, query, outcomeFilter, reviewFilter]
@@ -157,6 +164,12 @@ export function DecisionJournalView() {
 
   return (
     <div className="space-y-5">
+      {exampleCount > 0 && (
+        <DemoDataBanner
+          compact
+          detail={`Includes ${exampleCount} illustrative starter ${exampleCount === 1 ? 'decision' : 'decisions'} (tagged ${DEMO_DATA_SHORT_TAG}). Sample interview counts inside these starter notes are scenario examples only, not customer traction.`}
+        />
+      )}
       {/* Top summary & actions */}
       <div className="rounded-xl border border-[#DCE2DC] bg-white p-4 sm:p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -417,7 +430,11 @@ export function DecisionJournalView() {
       ) : (
         <div className="space-y-4">
           {filtered.map((entry) => {
-            const dueState = getReviewDueState(entry.nextReviewDate, entry.decisionMade);
+            const dueState = getReviewDueState(
+              entry.nextReviewDate,
+              entry.decisionMade,
+              isExampleDecision(entry) ? DEMO_WORKSPACE_ISO : undefined
+            );
             const isReviewing = reviewingId === entry.id;
             const isHistoryOpen = historyOpenId === entry.id;
 
@@ -433,10 +450,12 @@ export function DecisionJournalView() {
                       <span>{entry.ideaLabel || 'General'}</span>
                       <span>·</span>
                       <span>Logged {entry.createdDate}</span>
-                      {entry.isExample && (
+                      {isExampleDecision(entry) && (
                         <>
                           <span>·</span>
-                          <span className="text-[#9CA3AF]">Example entry</span>
+                          <span className="font-semibold text-[#8A562B] dark:text-amber-300">
+                            {DEMO_DATA_SHORT_TAG}
+                          </span>
                         </>
                       )}
                     </div>

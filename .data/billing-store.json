@@ -1,11 +1,32 @@
 {
   "version": 1,
-  "savedAt": 1798654151,
+  "savedAt": 1798718742,
   "state": {
     "subscriptions": {},
     "customerToUid": {},
     "processedEvents": {},
     "auditEvents": [
+      {
+        "eventId": "sig_invalid",
+        "type": "webhook.signature_failed",
+        "outcome": "rejected",
+        "summary": "Malformed webhook signature header.",
+        "occurredAt": 1798718742
+      },
+      {
+        "eventId": "sig_invalid",
+        "type": "webhook.signature_failed",
+        "outcome": "rejected",
+        "summary": "Missing webhook signature header.",
+        "occurredAt": 1798718742
+      },
+      {
+        "eventId": "sig_invalid",
+        "type": "webhook.signature_failed",
+        "outcome": "rejected",
+        "summary": "Malformed webhook signature header.",
+        "occurredAt": 1798718667
+      },
       {
         "eventId": "sig_invalid",
         "type": "webhook.signature_failed",
@@ -29,5 +50,5 @@
       }
     ]
   },
-  "hmac": "80e286316c42a7dae9fc2eae5e1562ca4c2cb8b57216d80c6ad90fc482b26159"
+  "hmac": "ed4dd762e442cab40f9675ded06d9b5265dccffc8ce3713aaa311cb8551531cd"
 }

@@ -27,6 +27,9 @@ export interface ShareableReportClaim {
 
 export interface ShareableReportExperiment {
   title: string;
+  owner?: string;
+  dueDate?: string;
+  successCriteria?: string;
   status: string;
   outcome: string;
   observation: string;
@@ -34,6 +37,8 @@ export interface ShareableReportExperiment {
 
 export interface ShareableReportDecision {
   title: string;
+  originalAssumption?: string;
+  evidence?: string;
   verdict: string;
   rationale: string;
   nextReviewDate: string;
@@ -71,12 +76,22 @@ export interface BuildShareOptions {
 
 const VALID_KINDS = new Set<EvidenceKind>(['source', 'estimate', 'assumption', 'unknown']);
 
-function mapClaimStatusToKind(status: string): EvidenceKind {
+function mapClaimToEvidenceKind(kind: string | undefined, status: string): EvidenceKind {
+  if (kind === 'sourced-fact') return 'source';
+  if (kind === 'estimate') return 'estimate';
+  if (kind === 'assumption' || kind === 'ai-suggestion') return 'assumption';
   if (status === 'verified') return 'source';
   if (status === 'partial') return 'estimate';
   if (status === 'disputed' || status === 'needs-check') return 'unknown';
   return 'assumption';
 }
+
+const REPORT_KIND_LABEL: Record<EvidenceKind, string> = {
+  source: 'Established fact',
+  estimate: 'Estimate',
+  assumption: 'Assumption',
+  unknown: 'Needs verification',
+};
 
 function cleanText(raw: unknown, maxLen: number): string {
   if (typeof raw !== 'string') return '';
@@ -121,6 +136,9 @@ export function buildPublicExampleReportPayload(): ShareableReportPayload {
     experiments: [
       {
         title: 'Auto-filing portal access check',
+        owner: 'Sample Founder',
+        dueDate: 'Day 14',
+        successCriteria: 'At least 4 of 14 leads agree to test automated portal submission',
         status: 'Completed',
         outcome: 'Invalidated',
         observation:
@@ -128,6 +146,9 @@ export function buildPublicExampleReportPayload(): ShareableReportPayload {
       },
       {
         title: 'Pre-submission checklist audit pilot',
+        owner: 'Sample Founder',
+        dueDate: 'Day 21',
+        successCriteria: 'At least 3 teams request a fixed-fee pre-submission check',
         status: 'Completed',
         outcome: 'Validated',
         observation:
@@ -135,6 +156,9 @@ export function buildPublicExampleReportPayload(): ShareableReportPayload {
       },
       {
         title: 'PE stamp acceptance inquiry',
+        owner: 'Sample Operations Lead',
+        dueDate: 'Day 35',
+        successCriteria: 'Written county guidance confirming whether summaries need a PE stamp',
         status: 'Planned',
         outcome: 'Not yet tested',
         observation:
@@ -144,6 +168,10 @@ export function buildPublicExampleReportPayload(): ShareableReportPayload {
     decisions: [
       {
         title: 'Narrow scope from all US auto-filing to Travis County solar pre-checks',
+        originalAssumption:
+          'Mid-sized installers would hand over municipal portal credentials for fully automated permit filing.',
+        evidence:
+          '0 of 14 shared portal credentials due to liability, while 11 of 14 saw 1–3 monthly checklist resubmissions.',
         verdict: 'Narrow',
         rationale:
           'Portal liability blocked auto-filing, while repeatable residential solar checklist errors showed verified recurring pain.',
@@ -165,7 +193,7 @@ export function buildSanitizedSharePayload(options: BuildShareOptions): Shareabl
       for (const c of ws.problemCustomer.claims.slice(0, 6)) {
         claims.push({
           statement: redactEmails(cleanText(c.text, 180)),
-          kind: mapClaimStatusToKind(c.status),
+          kind: mapClaimToEvidenceKind(c.kind, c.status),
           source: redactEmails(cleanText(c.source || 'Source pending', 90)),
           date: cleanText(c.date || '', 20),
         });
@@ -173,7 +201,7 @@ export function buildSanitizedSharePayload(options: BuildShareOptions): Shareabl
       for (const m of ws.marketClaims.slice(0, 6)) {
         claims.push({
           statement: redactEmails(cleanText(m.text, 180)),
-          kind: mapClaimStatusToKind(m.status),
+          kind: mapClaimToEvidenceKind(m.kind, m.status),
           source: redactEmails(cleanText(m.source || 'Source pending', 90)),
           date: cleanText(m.date || '', 20),
         });
@@ -184,6 +212,9 @@ export function buildSanitizedSharePayload(options: BuildShareOptions): Shareabl
   const experiments: ShareableReportExperiment[] = options.includeExperiments
     ? options.snapshot.data.experiments.slice(0, 10).map((exp) => ({
         title: redactEmails(cleanText(exp.title, 120)),
+        owner: exp.owner ? redactEmails(cleanText(exp.owner, 60)) : undefined,
+        dueDate: exp.dueDate ? cleanText(exp.dueDate, 24) : undefined,
+        successCriteria: exp.hypothesis ? redactEmails(cleanText(exp.hypothesis, 200)) : undefined,
         status: EXPERIMENT_STATUS_META[exp.status]?.label ?? exp.status,
         outcome: EXPERIMENT_RESULT_META[exp.result]?.label ?? exp.result,
         observation: redactEmails(
@@ -195,6 +226,13 @@ export function buildSanitizedSharePayload(options: BuildShareOptions): Shareabl
   const decisions: ShareableReportDecision[] = options.includeDecisions
     ? options.snapshot.data.decisionJournal.slice(0, 8).map((dec) => ({
         title: redactEmails(cleanText(dec.title, 120)),
+        originalAssumption: dec.originalAssumption
+          ? redactEmails(cleanText(dec.originalAssumption, 220))
+          : undefined,
+        evidence:
+          dec.whatChanged || dec.evidenceAtTime
+            ? redactEmails(cleanText(dec.whatChanged || dec.evidenceAtTime, 240))
+            : undefined,
         verdict: DECISION_OUTCOME_META[dec.decisionMade]?.label ?? dec.decisionMade,
         rationale: redactEmails(cleanText(dec.reason || dec.whatChanged, 240)),
         nextReviewDate: cleanText(dec.nextReviewDate || 'Unscheduled', 24),
@@ -284,6 +322,12 @@ export function decodeSharePayloadFromHash(hash: string): ShareableReportPayload
           .slice(0, 12)
           .map((e) => ({
             title: redactEmails(cleanText(e.title, 140)),
+            owner: typeof e.owner === 'string' ? redactEmails(cleanText(e.owner, 60)) : undefined,
+            dueDate: typeof e.dueDate === 'string' ? cleanText(e.dueDate, 30) : undefined,
+            successCriteria:
+              typeof e.successCriteria === 'string'
+                ? redactEmails(cleanText(e.successCriteria, 220))
+                : undefined,
             status: cleanText(e.status, 40),
             outcome: cleanText(e.outcome, 50),
             observation: redactEmails(cleanText(e.observation, 260)),
@@ -295,6 +339,14 @@ export function decodeSharePayloadFromHash(hash: string): ShareableReportPayload
           .slice(0, 10)
           .map((d) => ({
             title: redactEmails(cleanText(d.title, 140)),
+            originalAssumption:
+              typeof d.originalAssumption === 'string'
+                ? redactEmails(cleanText(d.originalAssumption, 240))
+                : undefined,
+            evidence:
+              typeof d.evidence === 'string'
+                ? redactEmails(cleanText(d.evidence, 260))
+                : undefined,
             verdict: cleanText(d.verdict, 40),
             rationale: redactEmails(cleanText(d.rationale, 280)),
             nextReviewDate: cleanText(d.nextReviewDate, 40),
@@ -328,7 +380,7 @@ export function buildAttributedSharedReportHtml(payload: ShareableReportPayload)
   const claimRows = payload.claims
     .map(
       (c) => `<tr>
-        <td>${escapeHtml(c.kind.toUpperCase())}</td>
+        <td>${escapeHtml(REPORT_KIND_LABEL[c.kind] ?? c.kind)}</td>
         <td>${escapeHtml(c.statement)}</td>
         <td>${escapeHtml(c.source)}</td>
         <td>${escapeHtml(c.date)}</td>
@@ -339,9 +391,9 @@ export function buildAttributedSharedReportHtml(payload: ShareableReportPayload)
   const expRows = payload.experiments
     .map(
       (e) => `<tr>
-        <td>${escapeHtml(e.title)}</td>
-        <td>${escapeHtml(e.status)}</td>
-        <td>${escapeHtml(e.outcome)}</td>
+        <td><strong>${escapeHtml(e.title)}</strong>${e.successCriteria ? `<div style="color:#68736F;margin-top:4px;">Success criteria: ${escapeHtml(e.successCriteria)}</div>` : ''}</td>
+        <td>${escapeHtml(e.owner || 'Unassigned')}${e.dueDate ? `<div style="color:#68736F;margin-top:2px;">Due: ${escapeHtml(e.dueDate)}</div>` : ''}</td>
+        <td>${escapeHtml(e.status)} · ${escapeHtml(e.outcome)}</td>
         <td>${escapeHtml(e.observation)}</td>
       </tr>`
     )
@@ -350,10 +402,10 @@ export function buildAttributedSharedReportHtml(payload: ShareableReportPayload)
   const decRows = payload.decisions
     .map(
       (d) => `<tr>
-        <td>${escapeHtml(d.title)}</td>
-        <td>${escapeHtml(d.verdict)}</td>
-        <td>${escapeHtml(d.rationale)}</td>
-        <td>${escapeHtml(d.nextReviewDate)}</td>
+        <td><strong>${escapeHtml(d.title)}</strong>${d.nextReviewDate ? `<div style="color:#68736F;margin-top:4px;">Next review: ${escapeHtml(d.nextReviewDate)}</div>` : ''}</td>
+        <td>${escapeHtml(d.originalAssumption || '—')}</td>
+        <td>${escapeHtml(d.evidence || '—')}</td>
+        <td><strong>${escapeHtml(d.verdict)}</strong><div style="margin-top:4px;">${escapeHtml(d.rationale)}</div></td>
       </tr>`
     )
     .join('');
@@ -388,8 +440,8 @@ export function buildAttributedSharedReportHtml(payload: ShareableReportPayload)
       <div><strong>Next review gate</strong><br/>${escapeHtml(payload.nextGate)}</div>
     </div>
     ${payload.includeClaims && payload.claims.length ? `<h2>Source-linked claims</h2><table><thead><tr><th>Label</th><th>Claim</th><th>Source</th><th>Date</th></tr></thead><tbody>${claimRows}</tbody></table>` : ''}
-    ${payload.includeExperiments && payload.experiments.length ? `<h2>Validation experiments</h2><table><thead><tr><th>Experiment</th><th>Status</th><th>Outcome</th><th>Observation</th></tr></thead><tbody>${expRows}</tbody></table>` : ''}
-    ${payload.includeDecisions && payload.decisions.length ? `<h2>Decision history</h2><table><thead><tr><th>Decision</th><th>Verdict</th><th>Rationale</th><th>Next review</th></tr></thead><tbody>${decRows}</tbody></table>` : ''}
+    ${payload.includeExperiments && payload.experiments.length ? `<h2>Validation experiments</h2><table><thead><tr><th>Experiment &amp; criteria</th><th>Owner &amp; due date</th><th>Status</th><th>Observation</th></tr></thead><tbody>${expRows}</tbody></table>` : ''}
+    ${payload.includeDecisions && payload.decisions.length ? `<h2>Decision history</h2><table><thead><tr><th>Decision</th><th>Original assumption</th><th>New evidence</th><th>Result &amp; rationale</th></tr></thead><tbody>${decRows}</tbody></table>` : ''}
     <div class="footer">
       <strong>Attribution:</strong> Prepared with Meridian (research-to-decision workspace).<br/>
       <strong>Privacy boundary:</strong> Excluded from this shared report — ${escapeHtml(payload.excludedFields.join('; '))}.

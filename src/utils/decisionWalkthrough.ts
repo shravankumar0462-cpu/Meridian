@@ -1,4 +1,5 @@
 import { escapeHtml } from './economics';
+import { DEMO_DATA_LABEL } from './demoWorkspace';
 
 export type EvidenceKind = 'source' | 'estimate' | 'assumption' | 'unknown';
 
@@ -98,7 +99,7 @@ export const EVIDENCE_KIND_META: Record<EvidenceKind, { label: string; badgeClas
 export const SAMPLE_CASE_STUDY = {
   title: 'Pre-Submission Permit Checker',
   subtitle: 'Sample walkthrough — illustrating how one founder idea evolves from raw hunch to a documented decision.',
-  disclaimer: 'Illustrative example workflow showing Meridian’s record structure. Numbers and interview counts below are sample scenario data, not verified customer metrics.',
+  disclaimer: `${DEMO_DATA_LABEL}. All interview counts, audit results, and revenue estimates below are sample scenario records, not verified customer traction.`,
   startingIdea: 'Software that automatically checks construction drawings against local building codes and files permits across US counties.',
   finalVerdict: 'Narrow scope & run paid pilot',
   finalDate: 'Day 28',
@@ -401,6 +402,9 @@ export function buildSampleResearchReportHtml(report: SampleReportSummary = getS
       </div>
       <div class="meta">Illustrative Example · ${escapeHtml(report.generatedDate)}</div>
     </header>
+    <div style="background:#FDF6EF;border:1px solid #D8B491;color:#5C3616;border-radius:10px;padding:12px 16px;font-family:ui-monospace,monospace;font-size:12px;font-weight:700;">
+      ${escapeHtml(DEMO_DATA_LABEL)}
+    </div>
     <section class="card">
       <div class="eyebrow">Decision Summary</div>
       <h2>Verdict: ${escapeHtml(report.verdict)}</h2>

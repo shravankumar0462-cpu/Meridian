@@ -523,9 +523,9 @@ export function CheckoutModal({
                           <div className="font-semibold text-[#172321]">Included in {quote.planName}</div>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             {[
-                              'Full expanding YC startup library',
-                              'Weekly Monday drop dossiers',
-                              'Arena steals, bids & shields',
+                              'All 67 opportunity briefs & comparisons',
+                              '8-section validation briefs & evidence tags',
+                              'Dated experiments & decision journal exports',
                               'CSV, HTML & quote exports',
                             ].map((feat) => (
                               <div key={feat} className="flex items-center gap-2">
@@ -656,7 +656,7 @@ export function CheckoutModal({
                             onKeyDown={(e) => {
                               if (e.key === 'Enter') handleApplyPromo();
                             }}
-                            placeholder="Promo code (e.g. YC20)"
+                            placeholder="Promo code (e.g. LAUNCH10)"
                             aria-label="Promo code"
                             className="flex-1 h-9 px-3 rounded-lg border border-[#C6CFC7] bg-white text-xs font-mono uppercase text-[#172321] focus:border-[#24786A] focus:outline-none"
                           />

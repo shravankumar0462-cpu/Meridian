@@ -373,7 +373,7 @@ export function ConversionHub({ billingCycle, onOpenCheckout, onOpenArena }: Pro
                 )}
 
                 <p className="text-[11px] text-[#CBD5E1] leading-relaxed">
-                  No live billing connected — selecting a plan saves your demo configuration and exports a quote with code <span className="font-mono text-white">YC20</span> for 20% off. No card charged.
+                  Selecting a plan here builds an internal configuration quote with an illustrative 20% preview discount. Live payments are not connected in this release — no card is charged.
                 </p>
               </div>
 

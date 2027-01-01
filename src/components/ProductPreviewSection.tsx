@@ -13,6 +13,7 @@ import { IdeaMatchmaker } from './IdeaMatchmaker';
 import { StartupPlaybook } from './StartupPlaybook';
 import { EASE_FLUID } from './MotionPrimitives';
 import { PRODUCT_SCREENSHOTS } from '../utils/productScreenshots';
+import { DemoDataBanner } from './DemoDataBanner';
 
 type PreviewTab = 'screens' | 'report' | 'matchmaker' | 'playbook';
 
@@ -152,7 +153,12 @@ export function ProductPreviewSection({
           transition={{ duration: 0.22, ease: EASE_FLUID }}
         >
           {tab === 'report' && (
-            <div className="border border-[#DCE2DC] rounded-2xl bg-white overflow-hidden">
+            <div className="space-y-4">
+              <DemoDataBanner
+                compact
+                detail="All interview counts, rejection checks, and pilot revenue estimates in this sample report are illustrative scenario records."
+              />
+              <div className="border border-[#DCE2DC] rounded-2xl bg-white overflow-hidden">
               <div className="grid grid-cols-1 lg:grid-cols-12 border-b border-[#DCE2DC] bg-[#F2F3ED] dark:bg-[#111A17]">
                 <div className="lg:col-span-8 p-6 sm:p-8 flex flex-col justify-between gap-4">
                   <div className="space-y-1.5">
@@ -236,6 +242,7 @@ export function ProductPreviewSection({
                   </tbody>
                 </table>
                 <p className="text-xs text-[#68736F] mt-4">{SAMPLE_CASE_STUDY.disclaimer}</p>
+              </div>
               </div>
             </div>
           )}

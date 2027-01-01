@@ -28,7 +28,8 @@ test('buildSanitizedSharePayload redacts emails and respects section toggles', (
       id: 'exp-1',
       title: 'Interview buyer lead@secret.com',
       ideaLabel: 'Permit pilot',
-      hypothesis: 'Test workflow',
+      owner: 'Sam owner@company.org',
+      hypothesis: '4 of 5 confirm weekly pain',
       status: 'completed',
       dueDate: '2026-05-01',
       observations: 'Confirmed with ops@company.org during call',
@@ -42,9 +43,9 @@ test('buildSanitizedSharePayload redacts emails and respects section toggles', (
       id: 'dec-1',
       title: 'Narrow scope',
       ideaLabel: 'Permit pilot',
-      originalAssumption: 'Broad platform',
+      originalAssumption: 'Broad platform for all cities',
       evidenceAtTime: '3 interviews',
-      whatChanged: 'Portal barrier',
+      whatChanged: 'Portal barrier blocked auto-filing',
       decisionMade: 'narrow',
       reason: 'Talk to director@acme.io next',
       nextReviewDate: '2026-06-01',
@@ -71,6 +72,11 @@ test('buildSanitizedSharePayload redacts emails and respects section toggles', (
   assert.ok(!payload.title.includes('founder@private.co'));
   assert.ok(!payload.experiments[0].title.includes('lead@secret.com'));
   assert.ok(!payload.experiments[0].observation.includes('ops@company.org'));
+  assert.ok(!(payload.experiments[0].owner ?? '').includes('owner@company.org'));
+  assert.equal(payload.experiments[0].dueDate, '2026-05-01');
+  assert.equal(payload.experiments[0].successCriteria, '4 of 5 confirm weekly pain');
+  assert.equal(payload.decisions[0].originalAssumption, 'Broad platform for all cities');
+  assert.equal(payload.decisions[0].evidence, 'Portal barrier blocked auto-filing');
   assert.ok(!payload.decisions[0].rationale.includes('director@acme.io'));
 });
 
@@ -99,5 +105,9 @@ test('buildAttributedSharedReportHtml escapes HTML and includes Meridian attribu
   assert.ok(!html.includes('<script>alert(1)</script>'));
   assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
   assert.match(html, /Published via Meridian/);
+  assert.match(html, /Established fact/);
+  assert.match(html, /Owner &amp; due date/);
+  assert.match(html, /Original assumption/);
+  assert.match(html, /New evidence/);
   assert.match(html, /Privacy boundary:/);
 });

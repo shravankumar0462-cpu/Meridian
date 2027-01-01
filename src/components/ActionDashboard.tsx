@@ -44,14 +44,22 @@ import {
   EXPERIMENT_STATUS_META,
   getDueState,
   getDueTrackedExperiments,
+  isExampleExperiment,
   loadTrackedExperiments,
 } from '../utils/experimentTracker';
 import {
   DECISION_OUTCOME_META,
   getDecisionsDueForReview,
   getReviewDueState,
+  isExampleDecision,
   loadJournalEntries,
 } from '../utils/decisionJournal';
+import {
+  DEMO_DATA_SHORT_TAG,
+  DEMO_WORKSPACE_ISO,
+  summarizeDemoWorkspace,
+} from '../utils/demoWorkspace';
+import { DemoDataBanner } from './DemoDataBanner';
 import { EditorialFigure } from './EditorialFigure';
 import { EDITORIAL_MEDIA, getOpportunityImage } from '../utils/editorialMedia';
 
@@ -128,7 +136,7 @@ export function ActionDashboard({
     return { number: match.topMatch.venture.number, title: match.topMatch.venture.title };
   }, []);
 
-  const activeProjects = useMemo(
+  const realProjects = useMemo(
     () =>
       buildActiveProjects({
         deals,
@@ -137,6 +145,18 @@ export function ActionDashboard({
         matchedVenture,
       }),
     [deals, formsCount, savedOpportunities, matchedVenture]
+  );
+
+  const activeProjects = useMemo(
+    () =>
+      buildActiveProjects({
+        deals,
+        formsCount,
+        savedOpportunities,
+        matchedVenture,
+        includeDemoProject: !user,
+      }),
+    [deals, formsCount, savedOpportunities, matchedVenture, user]
   );
 
   const needsReview = useMemo(
@@ -149,9 +169,16 @@ export function ActionDashboard({
     [completedTaskIds]
   );
 
+  const allTrackedExperiments = useMemo(() => loadTrackedExperiments(), []);
+
   const trackedDue = useMemo(
-    () => getDueTrackedExperiments(loadTrackedExperiments(), undefined, 3),
-    []
+    () => getDueTrackedExperiments(allTrackedExperiments, DEMO_WORKSPACE_ISO, 3),
+    [allTrackedExperiments]
+  );
+
+  const exampleExperimentsCount = useMemo(
+    () => trackedDue.filter((exp) => isExampleExperiment(exp)).length,
+    [trackedDue]
   );
 
   const pendingDecisions = useMemo(
@@ -161,9 +188,30 @@ export function ActionDashboard({
 
   const journalEntries = useMemo(() => loadJournalEntries(), []);
 
-  const journalDue = useMemo(
-    () => getDecisionsDueForReview(journalEntries, undefined, 3),
+  const exampleDecisionsCount = useMemo(
+    () => journalEntries.filter((entry) => isExampleDecision(entry)).length,
     [journalEntries]
+  );
+
+  const journalDue = useMemo(() => {
+    const refIso =
+      journalEntries.length > 0 && journalEntries.every((e) => isExampleDecision(e))
+        ? DEMO_WORKSPACE_ISO
+        : undefined;
+    return getDecisionsDueForReview(journalEntries, refIso, 3);
+  }, [journalEntries]);
+
+  const demoState = useMemo(
+    () =>
+      summarizeDemoWorkspace({
+        hasUser: Boolean(user),
+        realProjectsCount: realProjects.length,
+        experiments: allTrackedExperiments,
+        decisions: journalEntries,
+        cloudDecisionsCount: decisions.length,
+        watchlistCount: watchlist.length,
+      }),
+    [user, realProjects.length, allTrackedExperiments, journalEntries, decisions.length, watchlist.length]
   );
 
   const handleToggleExperiment = (taskId: string) => {
@@ -239,7 +287,17 @@ export function ActionDashboard({
         </div>
       </div>
 
-      {/* Three Core Release Pillars — Real Live Counts */}
+      {demoState.hasAnyDemoData && (
+        <DemoDataBanner
+          detail={
+            demoState.isPureDemoMode
+              ? 'This anonymous preview displays one fixed demo workspace (1 sample project, 3 starter tests, 2 starter decisions with 1 due for review). Counts stay identical across fresh sessions until you save your own records or sign in.'
+              : 'Your workspace still includes illustrative starter records labelled DEMO DATA. Save or delete starter entries anytime so only your real work appears.'
+          }
+        />
+      )}
+
+      {/* Three Core Release Pillars — Consistent Demo / Live Counts */}
       <div
         aria-label="Three core workflows"
         className="grid grid-cols-1 md:grid-cols-3 rounded-2xl border border-[#DCE2DC] bg-white divide-y md:divide-y-0 md:divide-x divide-[#DCE2DC] overflow-hidden"
@@ -247,22 +305,52 @@ export function ActionDashboard({
         {[
           {
             label: '01 · Opportunities',
-            value: `${watchlist.length} saved`,
-            detail: `${needsReview.length} due for review`,
+            value:
+              watchlist.length > 0
+                ? `${watchlist.length} saved`
+                : demoState.showingDemoProject
+                  ? '1 demo project'
+                  : '0 saved',
+            detail:
+              watchlist.length > 0
+                ? `${needsReview.length} due for review`
+                : demoState.showingDemoProject
+                  ? '0 real saved · illustrative'
+                  : `${needsReview.length} due for review`,
             cta: 'Open library',
             target: 'discover' as const,
           },
           {
             label: '02 · Validation',
-            value: `${trackedDue.length} tests due`,
-            detail: `${completedTaskIds.length}/19 steps complete`,
+            value:
+              trackedDue.length > 0 && exampleExperimentsCount === trackedDue.length
+                ? `${trackedDue.length} demo tests`
+                : `${trackedDue.length} tests due`,
+            detail:
+              exampleExperimentsCount > 0 && exampleExperimentsCount === trackedDue.length
+                ? `Illustrative · ${completedTaskIds.length}/19 steps`
+                : exampleExperimentsCount > 0
+                  ? `${exampleExperimentsCount} demo · ${completedTaskIds.length}/19 steps`
+                  : `${completedTaskIds.length}/19 steps complete · local`,
             cta: 'Open experiments',
             target: 'experiments' as const,
           },
           {
             label: '03 · Decisions',
-            value: `${decisions.length + journalEntries.length} logged`,
-            detail: `${journalDue.length} due for review`,
+            value:
+              decisions.length === 0 &&
+              journalEntries.length > 0 &&
+              exampleDecisionsCount === journalEntries.length
+                ? `${journalEntries.length} demo entries`
+                : `${decisions.length + journalEntries.length} logged`,
+            detail:
+              decisions.length === 0 &&
+              exampleDecisionsCount > 0 &&
+              exampleDecisionsCount === journalEntries.length
+                ? `${journalDue.length} review due · illustrative`
+                : exampleDecisionsCount > 0
+                  ? `${exampleDecisionsCount} demo · ${journalDue.length} due`
+                  : `${journalDue.length} due for review · local`,
             cta: 'Open journal',
             target: 'decisions' as const,
           },
@@ -344,13 +432,21 @@ export function ActionDashboard({
                 {activeProjects.map((project) => (
                   <tr key={project.id} className="hover:bg-[#F2F3ED] dark:hover:bg-[#141925]">
                     <td className="py-3.5 px-5 font-semibold text-[#172321]">
-                      {project.title}
-                      <span className="ml-2 font-mono text-[11px] font-normal text-[#68736F]">
+                      <span>{project.title}</span>{' '}
+                      <span
+                        className={`ml-1.5 font-mono text-[11px] whitespace-nowrap ${
+                          project.source === 'demo'
+                            ? 'text-[#8A562B] dark:text-amber-300 font-semibold'
+                            : 'text-[#68736F] font-normal'
+                        }`}
+                      >
                         {project.source === 'crm'
                           ? 'CRM'
                           : project.source === 'saved'
                             ? 'Saved'
-                            : 'Match'}
+                            : project.source === 'demo'
+                              ? DEMO_DATA_SHORT_TAG
+                              : 'Match'}
                       </span>
                     </td>
                     <td className="py-3.5 px-4 font-mono text-[#364440] whitespace-nowrap">
@@ -397,12 +493,21 @@ export function ActionDashboard({
             {trackedDue.length > 0 ? (
               <ul className="divide-y divide-[#EAECE5]">
                 {trackedDue.map((exp) => {
-                  const dueState = getDueState(exp.dueDate, exp.status);
+                  const dueState = getDueState(
+                    exp.dueDate,
+                    exp.status,
+                    isExampleExperiment(exp) ? DEMO_WORKSPACE_ISO : undefined
+                  );
                   return (
                     <li key={exp.id} className="py-3 first:pt-0 last:pb-0 space-y-1">
                       <div className="flex items-start justify-between gap-2">
                         <span className="text-xs font-semibold text-[#172321] leading-snug">
                           {exp.title}
+                          {isExampleExperiment(exp) && (
+                            <span className="ml-1.5 text-[10px] font-mono font-semibold text-[#8A562B] dark:text-amber-300">
+                              ({DEMO_DATA_SHORT_TAG})
+                            </span>
+                          )}
                         </span>
                         <span
                           className={`text-[11px] font-mono shrink-0 ${
@@ -486,12 +591,21 @@ export function ActionDashboard({
             {journalDue.length > 0 ? (
               <ul className="divide-y divide-[#EAECE5]">
                 {journalDue.map((dec) => {
-                  const due = getReviewDueState(dec.nextReviewDate, dec.decisionMade);
+                  const due = getReviewDueState(
+                    dec.nextReviewDate,
+                    dec.decisionMade,
+                    isExampleDecision(dec) ? DEMO_WORKSPACE_ISO : undefined
+                  );
                   return (
                     <li key={dec.id} className="py-3 first:pt-0 last:pb-0 space-y-1">
                       <div className="flex items-start justify-between gap-2">
                         <span className="text-xs font-semibold text-[#172321] leading-snug">
                           {dec.title}
+                          {isExampleDecision(dec) && (
+                            <span className="ml-1.5 text-[10px] font-mono font-semibold text-[#8A562B] dark:text-amber-300">
+                              ({DEMO_DATA_SHORT_TAG})
+                            </span>
+                          )}
                         </span>
                         <span
                           className={`text-[11px] font-mono shrink-0 ${
@@ -687,7 +801,9 @@ export function ActionDashboard({
       {/* Subtle anchor link down to How Meridian Works */}
       <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-xs text-[#68736F]">
         <span>
-          Dashboard figures reflect real saved local/cloud records only — zero illustrative ROI multipliers.
+          {demoState.hasAnyDemoData
+            ? 'Illustrative starter records are visibly tagged DEMO DATA and anchored to a fixed reference date so anonymous previews never drift.'
+            : 'Counts reflect your real local browser drafts and synced Firebase records.'}
         </span>
         <button
           type="button"

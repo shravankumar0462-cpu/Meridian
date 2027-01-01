@@ -58,8 +58,8 @@ test('markExperimentOutcome completes the experiment and updates result summary'
 });
 
 test('filterExperiments, getDueTrackedExperiments, and exportExperimentsCsv behave safely', () => {
-  const a = createExperiment({ title: 'Price anchor test', dueDate: '2026-12-27', status: 'in-progress', nowIso: NOW_ISO });
-  const b = createExperiment({ title: '=SUM(1,2) landing test', dueDate: '2027-01-02', status: 'not-started', nowIso: NOW_ISO });
+  const a = createExperiment({ title: 'Price anchor test', owner: 'Maya', dueDate: '2026-12-27', status: 'in-progress', nowIso: NOW_ISO });
+  const b = createExperiment({ title: '=SUM(1,2) landing test', owner: 'Alex', dueDate: '2027-01-02', status: 'not-started', nowIso: NOW_ISO });
   const c = markExperimentOutcome(
     createExperiment({ title: 'Old done test', dueDate: '2026-12-10', nowIso: NOW_ISO }),
     'invalidated',
@@ -67,6 +67,8 @@ test('filterExperiments, getDueTrackedExperiments, and exportExperimentsCsv beha
     NOW_ISO
   );
 
+  assert.equal(a.owner, 'Maya');
+  assert.equal(filterExperiments([a, b, c], { query: 'maya', nowIso: NOW_ISO })[0].id, a.id);
   assert.equal(filterExperiments([a, b, c], { dueFilter: 'overdue', nowIso: NOW_ISO }).length, 1);
   assert.equal(filterExperiments([a, b, c], { status: 'not-started', nowIso: NOW_ISO })[0].id, b.id);
 
@@ -75,5 +77,8 @@ test('filterExperiments, getDueTrackedExperiments, and exportExperimentsCsv beha
   assert.equal(upcoming[0].id, a.id);
 
   const csv = exportExperimentsCsv([b]);
+  assert.ok(csv.includes('Owner'));
+  assert.ok(csv.includes('Success Criteria'));
+  assert.ok(csv.includes('Alex'));
   assert.ok(csv.includes('"\'=SUM(1,2) landing test"'));
 });

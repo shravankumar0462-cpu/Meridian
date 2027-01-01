@@ -12,6 +12,13 @@ const KIND_BADGE: Record<string, string> = {
   unknown: 'bg-[#F2F3ED] text-[#43504C] border-[#DCE2DC]',
 };
 
+const KIND_LABEL: Record<string, string> = {
+  source: 'Established fact',
+  estimate: 'Estimate',
+  assumption: 'Assumption',
+  unknown: 'Needs verification',
+};
+
 interface Props {
   payload: ShareableReportPayload;
   onClose: () => void;
@@ -121,7 +128,7 @@ export function PublicReportViewer({ payload, onClose }: Props) {
                 <div className="flex items-end justify-between border-b border-[#EAECE5] pb-2">
                   <h2 className="text-2xl text-[#172321]">Source-linked claims</h2>
                   <span className="text-xs text-[#68736F] tabular-nums">
-                    {payload.claims.length} item(s)
+                    {payload.claims.length} {payload.claims.length === 1 ? 'item' : 'items'}
                   </span>
                 </div>
                 {payload.claims.length === 0 ? (
@@ -142,11 +149,11 @@ export function PublicReportViewer({ payload, onClose }: Props) {
                           <tr key={`${claim.statement.slice(0, 16)}-${idx}`}>
                             <td className="py-2.5 pr-3 align-top">
                               <span
-                                className={`inline-block text-[10px] font-medium px-2 py-0.5 rounded-md border capitalize ${
+                                className={`inline-block text-[10px] font-medium px-2 py-0.5 rounded-md border whitespace-nowrap ${
                                   KIND_BADGE[claim.kind] || KIND_BADGE.assumption
                                 }`}
                               >
-                                {claim.kind}
+                                {KIND_LABEL[claim.kind] || claim.kind}
                               </span>
                             </td>
                             <td className="py-2.5 pr-3 text-[#172321] leading-relaxed">
@@ -171,7 +178,7 @@ export function PublicReportViewer({ payload, onClose }: Props) {
                 <div className="flex items-end justify-between border-b border-[#EAECE5] pb-2">
                   <h2 className="text-2xl text-[#172321]">Validation experiments</h2>
                   <span className="text-xs text-[#68736F] tabular-nums">
-                    {payload.experiments.length} test(s)
+                    {payload.experiments.length} {payload.experiments.length === 1 ? 'test' : 'tests'}
                   </span>
                 </div>
                 {payload.experiments.length === 0 ? (
@@ -181,7 +188,7 @@ export function PublicReportViewer({ payload, onClose }: Props) {
                     {payload.experiments.map((exp, idx) => (
                       <div
                         key={`${exp.title}-${idx}`}
-                        className="rounded-xl border border-[#DCE2DC] bg-[#FAFAF7] p-4 space-y-1.5"
+                        className="rounded-xl border border-[#DCE2DC] bg-[#FAFAF7] p-4 space-y-2"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="text-sm font-semibold text-[#172321]">{exp.title}</div>
@@ -189,7 +196,20 @@ export function PublicReportViewer({ payload, onClose }: Props) {
                             {exp.status} · <span className="font-medium text-[#24786A]">{exp.outcome}</span>
                           </div>
                         </div>
+                        {(exp.owner || exp.dueDate) && (
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-mono text-[#68736F]">
+                            {exp.owner && <span>Owner: {exp.owner}</span>}
+                            {exp.dueDate && <span>Due: {exp.dueDate}</span>}
+                          </div>
+                        )}
+                        {exp.successCriteria && (
+                          <p className="text-xs text-[#364440] leading-relaxed">
+                            <span className="font-semibold text-[#172321]">Success criteria:</span>{' '}
+                            {exp.successCriteria}
+                          </p>
+                        )}
                         <p className="text-xs text-[#43504C] leading-relaxed">
+                          <span className="font-semibold text-[#172321]">Observed:</span>{' '}
                           {exp.observation}
                         </p>
                       </div>
@@ -205,7 +225,7 @@ export function PublicReportViewer({ payload, onClose }: Props) {
                 <div className="flex items-end justify-between border-b border-[#EAECE5] pb-2">
                   <h2 className="text-2xl text-[#172321]">Decision history</h2>
                   <span className="text-xs text-[#68736F] tabular-nums">
-                    {payload.decisions.length} entry(ies)
+                    {payload.decisions.length} {payload.decisions.length === 1 ? 'entry' : 'entries'}
                   </span>
                 </div>
                 {payload.decisions.length === 0 ? (
@@ -215,7 +235,7 @@ export function PublicReportViewer({ payload, onClose }: Props) {
                     {payload.decisions.map((dec, idx) => (
                       <div
                         key={`${dec.title}-${idx}`}
-                        className="rounded-xl border border-[#DCE2DC] bg-[#FAFAF7] p-4 space-y-1.5"
+                        className="rounded-xl border border-[#DCE2DC] bg-[#FAFAF7] p-4 space-y-2.5"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="text-sm font-semibold text-[#172321]">{dec.title}</div>
@@ -223,7 +243,32 @@ export function PublicReportViewer({ payload, onClose }: Props) {
                             {dec.verdict}
                           </span>
                         </div>
-                        <p className="text-xs text-[#43504C] leading-relaxed">{dec.rationale}</p>
+                        {(dec.originalAssumption || dec.evidence) && (
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
+                            {dec.originalAssumption && (
+                              <div className="rounded-lg border border-[#DCE2DC] bg-white p-3 space-y-0.5">
+                                <div className="text-[10px] font-semibold uppercase tracking-wider text-[#68736F]">
+                                  Original assumption
+                                </div>
+                                <p className="text-[#172321] leading-relaxed">
+                                  {dec.originalAssumption}
+                                </p>
+                              </div>
+                            )}
+                            {dec.evidence && (
+                              <div className="rounded-lg border border-[#DCE2DC] bg-white p-3 space-y-0.5">
+                                <div className="text-[10px] font-semibold uppercase tracking-wider text-[#68736F]">
+                                  New evidence
+                                </div>
+                                <p className="text-[#172321] leading-relaxed">{dec.evidence}</p>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                        <p className="text-xs text-[#43504C] leading-relaxed">
+                          <span className="font-semibold text-[#172321]">Decision rationale:</span>{' '}
+                          {dec.rationale}
+                        </p>
                         <div className="text-[11px] text-[#68736F]">
                           Next review: {dec.nextReviewDate}
                         </div>

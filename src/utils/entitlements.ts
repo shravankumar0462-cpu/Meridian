@@ -47,13 +47,13 @@ export const FEATURE_GATES: Record<FeatureKey, FeatureGateSpec> = {
   'all-ventures': {
     key: 'all-ventures',
     minTier: 'starter',
-    title: 'Full Startup Library',
-    headline: 'Unlock every Y Combinator startup thesis & weekly drop',
-    summary: 'Free Preview includes starter tracks #01–#06, all free toolkit guides, and the full Validation workspace. Starter opens the remaining library tracks, unit economics, and deeper analysis.',
+    title: 'Full Opportunity Library',
+    headline: 'Unlock all 67 structured opportunity briefs',
+    summary: 'Free Preview includes starter briefs #01–#06, all free toolkit guides, and the full Validation workspace. Starter opens the remaining briefs, unit economics, and deeper analysis.',
     benefits: [
-      'Complete market TAM, margin, and allocation models for every track',
+      'Complete market sizing, margin, and allocation models for all 67 briefs',
       'Editable conviction scores and thesis notes synced to your account',
-      'Interactive domain tools (voice email, PRD builder, verification hash)',
+      'Interactive validation tools (intake builder, PRD drafts, evidence tracking)',
     ],
   },
   compare: {
@@ -263,13 +263,13 @@ export const FEATURE_GATES: Record<FeatureKey, FeatureGateSpec> = {
   'weekly-archive': {
     key: 'weekly-archive',
     minTier: 'starter',
-    title: 'Weekly Idea Drops & Archive',
-    headline: 'Unlock early-access theses & every past drop pack',
-    summary: 'Every Monday at 09:00 UTC Kip ships fresh YC-style startup theses. Free Preview opens Track #68; Starter unlocks Track #69, upcoming early-access briefs, and the full archive.',
+    title: 'Extended Briefs & Archive',
+    headline: 'Unlock extended opportunity briefs & archive entries',
+    summary: 'Optional sandbox releases add extra research prompts beyond the core 67 opportunity briefs (independent workspace — not affiliated with Y Combinator).',
     benefits: [
-      'Early access to every Monday startup drop & unit economics',
-      'Full archive of past weekly thesis packs & new additions',
-      'Priority drop alerts & upcoming roadmap feature voting',
+      'Access additional archived brief drafts beyond the core 67 library',
+      'Export archive entries directly into your Validation workspace',
+      'Non-monetary preview features clearly separated from core research',
     ],
   },
 };

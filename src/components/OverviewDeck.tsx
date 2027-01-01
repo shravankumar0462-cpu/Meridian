@@ -54,7 +54,7 @@ const WORKFLOW_STEPS = [
   {
     step: '01',
     title: 'Find & organise',
-    summary: 'Browse 67 structured opportunities, inspect source dates and evidence strength, and keep a focused shortlist.',
+    summary: 'Browse 67 opportunity briefs, inspect source dates and evidence strength, and keep a focused shortlist.',
     target: 'discover' as const,
     cta: 'Open Research library',
     image: PRODUCT_SCREENSHOTS.discover,
@@ -88,20 +88,20 @@ const FAQ_ITEMS = [
   },
   {
     q: 'What are the current limitations of this release?',
-    a: 'Live card processing is not enabled in this preview deployment (selecting a paid plan creates a non-billing quote summary only, while server-side entitlement checks govern active paid plans when billing is enabled). Browser drafts such as Operating Guide checkmarks stay local unless synced via backup or account sync.',
+    a: 'Multi-seat shared cloud teams are planned — Team & Mentor workflows currently run locally with Markdown export. Browser drafts such as bookmarks, Operating Guide checkmarks, validation briefs, experiment tracker, and decision journal stay local to your device unless exported. No custom domain (such as meridian.com) is claimed or included until ownership and DNS verification are confirmed.',
   },
   {
     q: 'How does cancellation work?',
-    a: 'When live billing is active, cancelling stops future renewals while preserving paid access through the end of the current billing period, and refunds revoke access immediately. In this preview deployment, no cards are charged and you can export JSON, CSV, or HTML backups whenever you like.',
+    a: 'Live payments are not connected in this preview release, so no cards are charged and there is nothing to cancel today. When Stripe keys are enabled later, cancelling stops future renewals while keeping paid access through the end of the current period, and refunds revoke access immediately.',
   },
   {
     q: 'How does billing work right now?',
-    a: 'Meridian clearly separates Free Preview features from paid tiers (Starter, Growth, Enterprise). Entitlements are checked on the server — never unlocked from a browser message alone — and in preview deployments without payment keys, plan selection creates an approval-ready HTML quote without collecting card details.',
+    a: 'This preview release runs free without a connected payment processor. The pricing cards illustrate planned tiers and generate internal configuration quotes only. Check Settings and billing anytime for live processor status.',
   },
 ] as const;
 
 const FREE_ITEMS = [
-  'Starter startup library tracks (#01–#06)',
+  'Starter opportunity briefs (#01–#06)',
   'Interactive Founder Fit Engine & 30-day plan',
   '19-milestone Operating Guide checklist',
   'Founder Pulse feed & live Hacker News updates',
@@ -571,7 +571,7 @@ export function OverviewDeck({
                     Test one narrow wedge before writing months of code
                   </h3>
                   <p className="text-sm text-[#43504C] leading-relaxed">
-                    Replace scattered idea lists with a single validation loop. Shortlist a realistic track, list your riskiest assumptions, collect interview responses via Google Forms, and check off the 19 execution milestones step by step.
+                    Replace scattered idea lists with a single validation loop. Shortlist a promising opportunity brief, list your riskiest assumptions, collect interview responses via Google Forms, and check off the 19 execution milestones step by step.
                   </p>
                   <ul className="space-y-2.5 pt-2 text-xs sm:text-[13px] text-[#364440]">
                     {[
@@ -612,19 +612,19 @@ export function OverviewDeck({
                 </div>
                 <div className="p-6 sm:p-8 space-y-4">
                   <div className="text-xs font-mono text-[#8A562B]">
-                    Small teams, mentors &amp; programs
+                    Small teams &amp; mentors · Local-first preview
                   </div>
                   <h3 className="text-2xl text-[#172321]">
-                    Review evidence together with structured rubrics
+                    Prepare structured review packets today (cloud sync planned)
                   </h3>
                   <p className="text-sm text-[#43504C] leading-relaxed">
-                    Coordinate collaborator roles, leave review notes directly on research claims, experiments, and decisions, and run cohort mentor evaluations that export cleanly as Markdown packets. Local-first preview today; multi-seat cloud sync is planned.
+                    Draft collaborator roles, leave review notes directly on research claims, experiments, and decisions, and score work on a 12-point rubric for Markdown export. All Team &amp; Mentor records stay local to your browser today — multi-seat shared cloud collaboration is planned and not yet live.
                   </p>
                   <ul className="space-y-2.5 pt-2 text-xs sm:text-[13px] text-[#364440]">
                     {[
-                      'Assign Owner, Editor, Reviewer, and Mentor roles with scoped review threads',
+                      'Record Owner, Editor, Reviewer, and Mentor labels locally (no cloud RBAC enforced yet)',
                       'Score research, experiments, and decision rigor on a transparent 12-point rubric',
-                      'Export portable team & cohort review packets for office hours and advisors',
+                      'Export portable team & cohort review packets as Markdown for office hours',
                     ].map((point) => (
                       <li key={point} className="flex items-start gap-2.5">
                         <Check className="w-4 h-4 text-[#24786A] shrink-0 mt-0.5" />
@@ -640,7 +640,7 @@ export function OverviewDeck({
                   onClick={() => (onOpenTeamMentor ? onOpenTeamMentor() : onNavigate('validate'))}
                   className="h-10 px-4 rounded-xl bg-[#24786A] hover:bg-[#1C6055] text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
                 >
-                  Open Team &amp; Mentor Workflows
+                  Open Local Team Preview
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -667,15 +667,15 @@ export function OverviewDeck({
         >
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
             <div className="space-y-2 max-w-2xl">
-              <p className="text-xs font-medium text-[#24786A]">Pricing</p>
+              <p className="text-xs font-medium text-[#24786A]">Preview pricing blueprint</p>
               <h2
                 id="pricing-heading"
                 className="text-2xl sm:text-4xl font-semibold tracking-tight text-[#172321] [text-wrap:balance]"
               >
-                What is free and what is planned as paid
+                Planned tiers — live payments are not connected
               </h2>
               <p className="text-sm text-[#43504C] leading-relaxed">
-                Start free with zero card required. Server-side entitlement checks govern paid access, and preview deployments without live payment keys generate internal configuration quotes only.
+                Start free with zero card required. No payment processor is connected on this preview deployment — the cards below illustrate proposed pricing and export internal configuration quotes only.
               </p>
             </div>
 
@@ -760,7 +760,7 @@ export function OverviewDeck({
                       </div>
                       {featured && (
                         <span className="text-[11px] font-mono font-semibold text-[#24786A] shrink-0">
-                          For active teams
+                          Planned tier
                         </span>
                       )}
                     </div>
@@ -779,13 +779,13 @@ export function OverviewDeck({
                       )}
                       <div className="text-xs text-[#68736F] mt-1 font-mono tabular-nums">
                         {quote.isCustom
-                          ? 'Annual agreement · No charge here'
-                          : `${seats} seats · ${billingCycle === 'annual' ? 'annual quote' : 'monthly quote'}`}
+                          ? 'Annual quote · No charge'
+                          : `Planned · ${seats} seats · ${billingCycle === 'annual' ? 'annual' : 'monthly'} quote`}
                       </div>
                     </div>
                     <ul className="space-y-2.5 text-xs text-[#364440]">
                       {[
-                        'All 67 startup tracks & comparisons',
+                        'All 67 opportunity briefs & comparisons',
                         plan.seatsIncluded,
                         plan.formsLimit,
                         plan.aiQuota,
@@ -830,7 +830,15 @@ export function OverviewDeck({
             <div className="lg:col-span-8 p-6 flex items-center">
               <p className="text-xs sm:text-[13px] text-[#43504C] leading-relaxed">
                 <strong className="text-[#172321] font-semibold">Transparent billing note:</strong>{' '}
-                Live card billing is not enabled in this preview deployment. Paid tiers define server-verified subscription entitlements with clear renewal, cancellation, and refund terms, and export internal HTML quote documents only here.
+                Live payment processing is not connected in this preview release — no cards are charged and the cards above generate internal configuration quotes only. Check processor status anytime inside{' '}
+                <button
+                  type="button"
+                  onClick={() => onNavigate('settings')}
+                  className="font-semibold text-[#24786A] underline underline-offset-2 hover:text-[#1C6055]"
+                >
+                  Settings and billing
+                </button>
+                . No custom domain is included unless ownership is separately verified.
               </p>
             </div>
           </div>

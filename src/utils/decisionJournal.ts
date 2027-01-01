@@ -1,4 +1,5 @@
 import { emitLocalSyncNeeded } from './cloudSync';
+import { DEMO_WORKSPACE_ISO } from './demoWorkspace';
 
 export type DecisionOutcomeType =
   | 'pending'
@@ -32,6 +33,12 @@ export interface JournalDecision {
   nextReviewDate: string; // YYYY-MM-DD or ''
   revisions: DecisionRevision[];
   updatedAtIso: string;
+}
+
+export function isExampleDecision(
+  entry: Pick<JournalDecision, 'id' | 'isExample'>
+): boolean {
+  return Boolean(entry.isExample || entry.id.startsWith('dec-example-'));
 }
 
 export type ReviewDueState = 'overdue' | 'due-soon' | 'scheduled' | 'closed' | 'none';
@@ -105,7 +112,7 @@ function addDays(baseIso: string, days: number): string {
 }
 
 export function buildStarterJournalEntries(
-  nowIso: string = new Date().toISOString()
+  nowIso: string = DEMO_WORKSPACE_ISO
 ): JournalDecision[] {
   const today = nowIso.slice(0, 10);
   return [
@@ -118,19 +125,19 @@ export function buildStarterJournalEntries(
       originalAssumption:
         'Mid-sized cities would buy a single platform covering all zoning, building, and commercial permits simultaneously.',
       evidenceAtTime:
-        'Initial thesis notes and public permitting cycle-time reports flagged broad multi-week review backlogs.',
+        'Demo scenario note: illustrative thesis notes and public permitting cycle-time PDFs (not customer data).',
       whatChanged:
-        'After 6 planning-director interviews, commercial reviews required custom GIS integrations while residential solar followed standardized checklists.',
+        'Demo scenario: in this illustrative example (6 sample planning-director interviews, not real customer activity), commercial reviews required custom GIS integrations while residential solar followed standardized checklists.',
       decisionMade: 'narrow',
       reason:
-        'Focusing on residential solar plan checks cuts procurement risk and lets a small team validate accuracy against public checklists in 30 days.',
+        'Illustrative reasoning: focusing on residential solar plan checks cuts procurement risk and lets a small team validate accuracy against public checklists in 30 days.',
       nextReviewDate: addDays(nowIso, 21),
       revisions: [
         {
           id: 'rev-seed-1',
           date: addDays(nowIso, -18),
-          whatChanged: 'Logged initial thesis before buyer calls.',
-          evidenceAdded: 'Public permitting cycle-time PDFs.',
+          whatChanged: 'Demo scenario: logged initial thesis before buyer calls.',
+          evidenceAdded: 'Sample public permitting cycle-time PDFs.',
           decisionMade: 'pending',
           reason: 'Need primary planning-office interviews before committing build scope.',
           nextReviewDate: addDays(nowIso, -4),
@@ -147,12 +154,12 @@ export function buildStarterJournalEntries(
       originalAssumption:
         'Editorial teams will switch into a dedicated writing app if prose quality is noticeably cleaner.',
       evidenceAtTime:
-        'Anecdotal complaints about repetitive AI phrasing in Hacker News threads; zero controlled retention tests yet.',
+        'Demo scenario note: illustrative hypothesis notes with zero real retention tests or customer records.',
       whatChanged:
-        'First 3 editor chats revealed strong friction leaving Google Docs / Notion even when drafts were better.',
+        'Demo scenario: in this illustrative example (3 sample editor chats, not real customer activity), leaving Google Docs / Notion created switching friction even when drafts were better.',
       decisionMade: 'pending',
       reason:
-        'Waiting on 5 more buyer conversations and a lightweight plugin test before committing to standalone editor infrastructure.',
+        'Illustrative next step: waiting on 5 buyer conversations and a lightweight plugin test before committing to standalone editor infrastructure.',
       nextReviewDate: addDays(nowIso, 5),
       revisions: [],
       updatedAtIso: `${today}T00:00:00.000Z`,

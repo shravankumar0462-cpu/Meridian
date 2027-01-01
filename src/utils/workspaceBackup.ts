@@ -612,8 +612,8 @@ export function buildUnifiedWorkspaceMarkdown(
       const result = EXPERIMENT_RESULT_META[exp.result]?.label ?? exp.result;
       lines.push(
         `### ${exp.title}`,
-        `- **Idea:** ${exp.ideaLabel || '_General_'} · **Status:** ${status} · **Result:** ${result} · **Due:** ${exp.dueDate || '_No due date_'}`,
-        `- **Hypothesis:** ${exp.hypothesis || '_TBD_'}`,
+        `- **Idea:** ${exp.ideaLabel || '_General_'} · **Owner:** ${exp.owner || '_Unassigned_'} · **Status:** ${status} · **Result:** ${result} · **Due:** ${exp.dueDate || '_No due date_'}`,
+        `- **Success criteria:** ${exp.hypothesis || '_TBD_'}`,
         `- **Summary:** ${exp.resultSummary || '_Pending_'}`,
         ...(exp.observations.trim()
           ? ['- **Observations:**', ...exp.observations.split('\n').map((l) => `  - ${l}`)]

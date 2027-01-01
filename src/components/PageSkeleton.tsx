@@ -122,7 +122,7 @@ export function PageSkeleton({ view }: { view: SkeletonViewId }) {
       >
         <div className="w-24 h-24 rounded-full border-2 border-[#24786A]/30 border-t-[#24786A] animate-spin" />
         <div className="text-sm font-medium text-white/90">Initializing 3D ecosystem…</div>
-        <div className="text-xs font-mono text-white/50">Mapping 67 tracks in orbital space</div>
+        <div className="text-xs font-mono text-white/50">Mapping 67 opportunity briefs in orbital space</div>
       </div>
     );
   }

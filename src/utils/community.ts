@@ -146,11 +146,11 @@ export function buildArenaRankShareText(params: {
 }): string {
   const rankPart = params.rank ? `Ranked #${params.rank}` : 'Building live';
   const streakPart = params.streakDays > 0 ? ` · ${params.streakDays}-day streak` : '';
-  return `${rankPart} on Meridian Arena (${params.handle}) with ${params.portfolioValueFc.toLocaleString('en-US')} FC staked across YC startup tracks, ${params.stealsWon} steals won${streakPart}.`;
+  return `${rankPart} on Meridian (${params.handle}) with ${params.portfolioValueFc.toLocaleString('en-US')} FC (non-monetary) across opportunity briefs, ${params.stealsWon} steals won${streakPart}.`;
 }
 
 export function buildStreakShareText(streakDays: number, handle: string): string {
-  return `Hit a ${streakDays}-day builder streak (${getStreakBadgeLabel(streakDays)}) on Meridian (${handle}) — validating YC startup ideas daily.`;
+  return `Hit a ${streakDays}-day builder streak (${getStreakBadgeLabel(streakDays)}) on Meridian (${handle}) — validating business ideas with dated evidence.`;
 }
 
 export function buildXShareHref(text: string, url: string): string {

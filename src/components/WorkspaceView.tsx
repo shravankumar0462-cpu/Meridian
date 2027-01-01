@@ -1054,7 +1054,7 @@ export function WorkspaceView({
               Unlock your full Meridian Workspace
             </h2>
             <p className="text-sm text-[#43504C] leading-relaxed">
-              Google Forms intake (optional OAuth), CRM deal pipeline, team decisions, workflow automations, and JSON backups are configured under the Starter ($39/mo) and Growth ($159/mo) demo plan tiers. No live billing is connected.
+              Google Forms intake (optional OAuth), CRM deal pipeline, cloud decisions, workflow automations, and JSON backups are governed by server-verified Starter ($39/mo annual) and Growth ($159/mo annual) entitlements. Check the Billing tab for live processor status.
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 max-w-2xl mx-auto text-left">

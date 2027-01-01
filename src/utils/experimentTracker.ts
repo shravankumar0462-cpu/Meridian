@@ -1,6 +1,7 @@
 import { escapeCsvCell } from './saas';
 
 import { emitLocalSyncNeeded } from './cloudSync';
+import { DEMO_WORKSPACE_ISO } from './demoWorkspace';
 
 export type TrackedExperimentStatus =
   | 'not-started'
@@ -21,12 +22,18 @@ export interface TrackedExperiment {
   title: string;
   ideaLabel: string;
   hypothesis: string;
+  owner?: string;
   status: TrackedExperimentStatus;
   dueDate: string; // YYYY-MM-DD or ''
   observations: string;
   result: TrackedExperimentResult;
   resultSummary: string;
+  isExample?: boolean;
   updatedAtIso: string;
+}
+
+export function isExampleExperiment(exp: Pick<TrackedExperiment, 'id' | 'isExample'>): boolean {
+  return Boolean(exp.isExample || exp.id.startsWith('exp-seed-'));
 }
 
 export type DueState = 'overdue' | 'due-soon' | 'scheduled' | 'done' | 'none';
@@ -127,7 +134,7 @@ export function addDaysIso(baseIso: string, days: number): string {
 }
 
 export function buildStarterExperiments(
-  nowIso: string = new Date().toISOString()
+  nowIso: string = DEMO_WORKSPACE_ISO
 ): TrackedExperiment[] {
   const stamp = nowIso;
   return [
@@ -135,24 +142,28 @@ export function buildStarterExperiments(
       id: 'exp-seed-interviews',
       title: 'Interview potential customers',
       ideaLabel: 'Collaborative AI Workspaces',
-      hypothesis: 'At least 4 of 10 target buyers experienced this workflow breakdown in the last 90 days.',
+      hypothesis: '[Demo scenario] At least 4 of 10 target buyers experienced this workflow breakdown in the last 90 days.',
+      owner: 'Founder (demo)',
       status: 'planned',
       dueDate: addDaysIso(nowIso, 7),
       observations: '',
       result: 'not-yet-tested',
-      resultSummary: 'Not yet tested',
+      resultSummary: 'Not yet tested (demo)',
+      isExample: true,
       updatedAtIso: stamp,
     },
     {
       id: 'exp-seed-alternatives',
       title: 'Compare existing alternatives',
       ideaLabel: 'Collaborative AI Workspaces',
-      hypothesis: 'Incumbent tools leave a repeatable manual gap teams actively pay to work around.',
+      hypothesis: '[Demo scenario] Incumbent tools leave a repeatable manual gap teams actively pay to work around.',
+      owner: 'Founder (demo)',
       status: 'in-progress',
       dueDate: addDaysIso(nowIso, 4),
-      observations: `[${nowIso.slice(0, 10)}] Comparing Notion, Slack threads, and manual copy-paste workflows across pricing and setup friction.`,
+      observations: `[Demo scenario · ${nowIso.slice(0, 10)}] Illustrative comparison across Notion, Slack threads, and manual copy-paste workflows.`,
       result: 'research-underway',
-      resultSummary: 'Research underway',
+      resultSummary: 'Research underway (demo)',
+      isExample: true,
       updatedAtIso: stamp,
     },
     {
@@ -160,11 +171,13 @@ export function buildStarterExperiments(
       title: 'Test a landing-page message',
       ideaLabel: 'Collaborative AI Workspaces',
       hypothesis: 'Problem-focused headline earns more qualified waitlist replies than a feature-list headline.',
+      owner: 'Co-founder (demo)',
       status: 'not-started',
       dueDate: addDaysIso(nowIso, 14),
       observations: '',
       result: 'awaiting-results',
-      resultSummary: 'Awaiting results',
+      resultSummary: 'Awaiting results (demo)',
+      isExample: true,
       updatedAtIso: stamp,
     },
   ];
@@ -238,7 +251,7 @@ export function filterExperiments(
       }
     }
     if (q) {
-      const hay = `${item.title} ${item.ideaLabel} ${item.hypothesis} ${item.observations} ${item.resultSummary} ${EXPERIMENT_STATUS_META[item.status].label} ${EXPERIMENT_RESULT_META[item.result].label}`.toLowerCase();
+      const hay = `${item.title} ${item.ideaLabel} ${item.owner ?? ''} ${item.hypothesis} ${item.observations} ${item.resultSummary} ${EXPERIMENT_STATUS_META[item.status].label} ${EXPERIMENT_RESULT_META[item.result].label}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -248,6 +261,7 @@ export function filterExperiments(
 export function createExperiment(input: {
   title: string;
   ideaLabel?: string;
+  owner?: string;
   hypothesis?: string;
   dueDate?: string;
   status?: TrackedExperimentStatus;
@@ -266,6 +280,7 @@ export function createExperiment(input: {
     id: `exp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
     title: input.title.trim(),
     ideaLabel: (input.ideaLabel ?? '').trim(),
+    owner: (input.owner ?? '').trim(),
     hypothesis: (input.hypothesis ?? '').trim(),
     status,
     dueDate: input.dueDate ?? addDaysIso(nowIso, 7),
@@ -301,11 +316,12 @@ export function exportExperimentsCsv(items: readonly TrackedExperiment[]): strin
   const header = [
     'Experiment',
     'Idea',
+    'Owner',
     'Status',
     'Due Date',
     'Result',
     'Result Summary',
-    'Hypothesis',
+    'Success Criteria',
     'Observations',
   ]
     .map(escapeCsvCell)
@@ -315,6 +331,7 @@ export function exportExperimentsCsv(items: readonly TrackedExperiment[]): strin
     [
       item.title,
       item.ideaLabel,
+      item.owner ?? '',
       EXPERIMENT_STATUS_META[item.status].label,
       item.dueDate,
       EXPERIMENT_RESULT_META[item.result].label,
