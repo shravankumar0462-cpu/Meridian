@@ -2038,24 +2038,47 @@ export default function App() {
               {activeView === 'overview' && (
                 <div className="space-y-6">
                   <div className="max-w-[1200px] mx-auto px-5 sm:px-6 pt-4 sm:pt-5 -mb-5 lg:pr-20">
-                    <a
-                      href="https://www.sideprojectors.com/project/131988/meridian"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 rounded-xl border border-[#E8CFCB] bg-[#FDF6F5] px-4 py-2.5 text-xs text-[#172321] hover:border-[#C93B32] transition-colors"
-                    >
-                      <div className="flex flex-wrap items-center gap-2 min-w-0">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-[#E8CFCB] bg-[#FDF6F5] px-4 py-2.5 text-xs text-[#172321]">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 min-w-0">
                         <span className="rounded bg-[#C93B32] px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wider text-white shrink-0">
                           FOR SALE
                         </span>
                         <span className="font-medium text-[#172321]">
-                          This project (Meridian) is listed for sale on SideProjectors
+                          This project (Meridian) is listed for sale:
                         </span>
+                        <a
+                          href="https://www.sideprojectors.com/project/131988/meridian"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-semibold text-[#A52A22] hover:underline whitespace-nowrap"
+                        >
+                          SideProjectors &#8599;
+                        </a>
+                        <span aria-hidden="true" className="text-[#D4B8B4]">·</span>
+                        <a
+                          href="https://sellmicrosaas.com/listing/meridian-saas/"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-semibold text-[#A52A22] hover:underline whitespace-nowrap"
+                        >
+                          Listed on Sell Micro SaaS
+                        </a>
                       </div>
-                      <span className="font-semibold text-[#A52A22] whitespace-nowrap shrink-0">
-                        View listing &#8599;
-                      </span>
-                    </a>
+                      <a
+                        href="https://sellmicrosaas.com/listing/meridian-saas/"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="shrink-0 inline-flex items-center self-start sm:self-center rounded-md transition-opacity hover:opacity-90"
+                      >
+                        <img
+                          src="https://sellmicrosaas.com/badge.svg"
+                          alt="Meridian is listed on Sell Micro SaaS"
+                          width={200}
+                          height={44}
+                          className="block h-9 w-auto border-0"
+                        />
+                      </a>
+                    </div>
                   </div>
                   <ActionDashboard
                     user={user}
